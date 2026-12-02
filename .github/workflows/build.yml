@@ -1,0 +1,56 @@
+# Builds CIDRella.exe from source on GitHub's own Windows machines, runs the tests, and (once SignPath Foundation
+# has approved the project) gets it code-signed by SignPath and attaches the signed exe to the release.
+# Repository settings needed for signing: secret SIGNPATH_API_TOKEN, variables SIGNPATH_ORGANIZATION_ID,
+# SIGNPATH_PROJECT_SLUG (cidrella) and SIGNPATH_POLICY_SLUG (release-signing). Without them the exe is built unsigned.
+name: build
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Tests
+        run: |
+          python -m pip install -q cryptography
+          python test_cidrella.py
+      - name: Build the exe
+        shell: cmd
+        run: build.bat
+      - id: upload-unsigned
+        uses: actions/upload-artifact@v7
+        with:
+          name: CIDRella-unsigned
+          path: dist/CIDRella.exe
+      - name: Sign with SignPath
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+      - name: Attach the exe to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          f=dist/CIDRella.exe
+          [ -f signed/CIDRella.exe ] && f=signed/CIDRella.exe
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "CIDRella ${GITHUB_REF_NAME#v}" --notes "See the README for first-run steps."
+          gh release upload "$GITHUB_REF_NAME" "$f" --clobber
