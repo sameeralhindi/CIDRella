@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 import cidrella
 
-VERSION = "2026.12.02.02"     # bump on every release; a newer exe replaces an older running copy
+VERSION = "2026.12.02.03"     # bump on every release; a newer exe replaces an older running copy
 APP = "CIDRella"
 FROZEN = getattr(sys, "frozen", False)
 HERE = os.path.dirname(sys.executable) if FROZEN else os.path.dirname(os.path.abspath(__file__))   # database lives here
@@ -314,7 +314,7 @@ label{display:block;font-size:12px;color:var(--mute);margin:0 0 3px}input{width:
 .go{width:100%;font:inherit;font-weight:600;padding:9px;background:var(--acc);color:var(--on);border:0;border-radius:5px;cursor:pointer}.go:disabled{opacity:.6}
 .msg{min-height:18px;margin-top:10px;font-size:12px}.bad{color:var(--bad)}.good{color:var(--good)}.hint{color:var(--mute);font-size:12px;margin-top:12px;text-align:center}</style>
 <script>try{if(localStorage.getItem('theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script></head>
-<body><div class="c"><div class="top"><img src="/logo.png" alt=""><h1>CIDRELLA</h1><p>every block finds its perfect fit</p></div>
+<body><div class="c"><div class="top"><img src="/logo.png" alt=""><h1>CIDRELLA</h1></div>
 <div class="tabs"><button id="t1" class="on" onclick="mode(1)">Sign in</button><button id="t2" onclick="mode(2)">Request access</button></div>
 <form id="f" onsubmit="return go(event)">
 <label for="u">User name</label><input id="u" autocomplete="username" autofocus required>

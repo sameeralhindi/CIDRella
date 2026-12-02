@@ -71,13 +71,15 @@ dialog label{display:block;font-size:12.5px;color:var(--mute);margin:10px 0 3px}
 .dd .n{display:inline-flex;align-items:center;gap:9px;min-width:0}.dd .n>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}.dd .k{flex:none}.dd .av{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;color:var(--on);font-size:11px;font-weight:700;background:linear-gradient(135deg,var(--acc),var(--acc2))}
 .dd .k{color:var(--mute);font-size:11.5px;background:var(--accs);border-radius:10px;padding:1px 8px}.dd mark{background:none;color:var(--acc);font-weight:700}
 .dd .none{color:var(--mute);cursor:default;font-size:12.5px;white-space:normal}.dd .none:hover{background:none}.dd .hd{color:var(--mute);font-size:11px;font-weight:600;cursor:default;padding:4px 12px}.dd .hd:hover{background:none}a.cl{color:inherit;text-decoration:none;border-bottom:1px dashed var(--mute)}a.cl:hover{color:var(--acc)}
+.pmap{display:grid;gap:3px;margin:10px 0 6px}.pmap i{font:11px/1.9 var(--mono);text-align:center;border-radius:5px;background:var(--line2);color:var(--mute)}.pmap i.up{background:var(--good);color:var(--on);font-weight:600}.pmap i.x{opacity:.35}.pmap i.rec{box-shadow:inset 0 0 0 2px var(--acc)}.pmap.ed i:not(.x){cursor:pointer}.pmap.ed i:not(.x):hover{outline:2px solid var(--acc)}
+.pkey{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mute)}.pkey i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 footer{font-size:11.5px;color:var(--mute);text-align:center;padding:10px}
 #b_tools{margin-left:auto}
 @media(max-width:900px){.top{flex-wrap:wrap}.search{order:3;flex-basis:100%}}
 @media(max-width:760px){.top{padding:10px 14px}.brand span{display:none}.bar,main{padding-left:14px;padding-right:14px}.big{font-size:21px}}
 </style></head><body>
 <header class="top">
- <div class="brand" id="home" title="Back to the start"><img src="/logo.png" alt=""><div><b>CIDRELLA</b><span>every block finds its perfect fit</span></div></div><span class="org" id="org" hidden></span><span class="ver" id="vtag" title="CIDRella version"></span>
+ <div class="brand" id="home" title="Back to the start"><img src="/logo.png" alt=""><div><b>CIDRELLA</b></div></div><span class="org" id="org" hidden></span>
  <div class="search"><input id="q" placeholder="🔍  Find a network ID or customer…" title="Type to search. Press Enter on a network ID to open it."></div>
  <button class="round" id="b_theme" title="Light / dark">🌙</button><button class="round" id="b_me"></button>
 </header>
@@ -139,7 +141,7 @@ function panel(title,html){const f=$('#dlgf');f.onsubmit=null;
 
 // ---------- start + navigation (the address bar follows you, so Back works) ----------
 async function start(){ME=await api('/api/me');
-  $('#ver').textContent=$('#vtag').textContent='v'+ME.version;if(ME.org){$('#org').textContent=ME.org;$('#org').hidden=false}
+  $('#ver').textContent='v'+ME.version;if(ME.org){$('#org').textContent=ME.org;$('#org').hidden=false}
   $('#b_me').textContent=`👤 ${ME.user}${ME.pending?' ('+ME.pending+' waiting)':''} ▾`;
   document.querySelectorAll('.p-edit').forEach(e=>e.hidden=!ED());
   $('#home').onclick=$('#b_homeb').onclick=()=>go(null);$('#b_back').onclick=()=>history.back();$('#b_fwd').onclick=()=>history.forward();
@@ -301,10 +303,25 @@ function drawSubnet(d){D=d;const s=by[d.id]||d, ed=ED(), v4=d.version==4, k=kids
   if($('#hd'))$('#hd').ontoggle=run(async()=>{if($('#hd').open)$('#hist').innerHTML=histTable(await req('history?target='+encodeURIComponent(d.cidr)),1)})}
 
 const when=ts=>new Date(ts*1000).toLocaleString('sv-SE').slice(0,16);
-const pingBox=d=>d.ping?`<p class="small" style="margin:8px 0 0"><b>${d.ping.alive.length} of ${num(d.ping.total??d.usable)}</b> answered · ${when(d.ping.ts)}${d.ping.alive.length?`<span class="mono" style="display:block;margin-top:2px">${esc(d.ping.alive.join(', '))}</span>`:''}<span class="mute" style="display:block">Some customers block ping, so an address that is quiet may still be in use.</span></p>`:'';
+// ping result as a map of every address (green = answered), plus what it means: which customer each answering address belongs to,
+// and a warning for addresses that answer inside free space (in use but not recorded)
+const ownerOf=(d,n)=>ALL.subnets.filter(s=>s.version==4&&s.prefix>=d.prefix&&ipKey(s)<=n&&n<ipKey(s)+2**(32-s.prefix)).sort((a,b)=>b.prefix-a.prefix)[0];
+function pingBox(d){if(!d.ping)return '';const up=new Set(d.ping.alive), base=ipKey(d), size=2**(32-d.prefix), groups={}, loose=[];
+  for(const ip of d.ping.alive){const o=ownerOf(d,ipKey({version:4,network:ip}));
+    if(!o||(o.id===d.id&&o.kids)||o.state=='free'&&!o.held)loose.push(ip);else(groups[o.id]=groups[o.id]||[]).push(ip)}
+  const quiet=(d.ping.total??Number(d.usable))-up.size, row=(o,ips)=>`<tr><td class="mono"><a href="#subnet-${o.id}">${esc(o.cidr)}</a></td><td>${o.customer?custLink(o.customer):o.held?'<span class="mute">part of a given-out block</span>':esc(o.name)||(ST[o.status]?ST[o.status][0]:'')}</td><td class="mono small">${ips.map(esc).join(', ')}</td></tr>`;
+  let cells='';for(let i=0;i<size;i++){const ip=n2ip(base+i), edge=d.prefix<31&&(i==0||i==size-1);
+    cells+=`<i class="${up.has(ip)?'up':''}${edge?' x':''}" data-ip="${ip}" title="${ip}${edge?(i?' · broadcast':' · network ID'):up.has(ip)?' · answered':' · no answer'}">${i%256==0&&size>256?n2ip(base+i).split('.').slice(2).join('.'):ip.split('.')[3]}</i>`}
+  return `<p style="margin:10px 0 0"><b style="color:var(--good)">${up.size} answered</b> · <b>${num(String(quiet))}</b> gave no answer <span class="mute small">· checked ${when(d.ping.ts)}</span></p>
+   <p class="small mute" style="margin:2px 0 0">Green addresses have a device switched on behind them right now. Grey ones are free, switched off, or blocking ping (many customer routers do), so grey does not prove an address is free.</p>
+   ${loose.length?`<p class="help small" style="margin:8px 0 0">⚠ <b>${loose.length} answering address${loose.length==1?'':'es'} ${loose.length==1?'is':'are'} in space marked free:</b> <span class="mono">${loose.map(esc).join(', ')}</span>. Someone may be using ${loose.length==1?'it':'them'} without a record: find out who, then give that block to them.</p>`:''}
+   <div class="pmap${ED()?' ed':''}" style="grid-template-columns:repeat(${Math.min(16,size)},minmax(0,1fr));max-width:${Math.min(16,size)*46}px">${cells}</div><div class="pkey"><span><i style="background:var(--good)"></i>answered</span><span><i style="background:var(--line2)"></i>no answer</span><span><i style="box-shadow:inset 0 0 0 2px var(--acc)"></i>written down below</span>${ED()?'<span>click an address to write down what it is</span>':''}</div>
+   ${Object.keys(groups).length?`<details style="margin-top:8px"><summary class="small"><b>Who they belong to</b></summary><div class="tw"><table><tr><th>Subnet</th><th>Given to</th><th>Answered</th></tr>${Object.entries(groups).map(([id,ips])=>row(by[id],ips)).join('')}</table></div></details>`:''}`}
 const doPing=once(async d=>{const b=$('#b_ping');b.disabled=true;b.textContent='Pinging…';
-  try{d.ping=await req(`subnets/${d.id}/ping`,{});if(D===d)$('#pingr').innerHTML=pingBox(d)}finally{if(b.isConnected){b.disabled=false;b.textContent='Ping check'}}});
+  try{d.ping=await req(`subnets/${d.id}/ping`,{});if(D===d){$('#pingr').innerHTML=pingBox(d);loadIps(d).catch(toast)}}finally{if(b.isConnected){b.disabled=false;b.textContent='Ping check'}}});
 async function loadIps(d){const r=await req('ips?cidr='+encodeURIComponent(d.cidr));if(D!==d||!$('#ips'))return;
+  const rec=Object.fromEntries(r.map(x=>[x.addr,x]));document.querySelectorAll('.pmap i').forEach(c=>{const x=rec[c.dataset.ip];c.classList.toggle('rec',!!x);if(x)c.title+=' · '+(x.label||'written down')});
+  if(ED()&&$('.pmap'))$('.pmap').onclick=e=>{const c=e.target.closest('i[data-ip]:not(.x)');if(c)ipEdit(d,rec[c.dataset.ip]||{addr:c.dataset.ip})};
   $('#ips').innerHTML=r.length?`<div class="tw" style="margin-top:6px"><table><tr><th>Address</th><th>Label</th><th>Status</th><th>Notes</th><th></th></tr>${r.map((x,i)=>`<tr><td class="mono">${esc(x.addr)}</td><td>${esc(x.label)}</td><td>${x.status=='reserved'?'Reserved':'Used'}</td><td class="small">${esc(x.notes)}</td>
    <td style="white-space:nowrap;text-align:right">${ED()?`<button class="sm" data-ipe="${i}">Edit</button> <button class="sm del" data-ipd="${i}">Delete</button>`:''}</td></tr>`).join('')}</table></div>`:'<p class="mute small" style="margin:8px 0 0">No single addresses written down yet (gateway, router, a customer\'s static IP…).</p>';
   document.querySelectorAll('[data-ipe]').forEach(b=>b.onclick=()=>ipEdit(d,r[+b.dataset.ipe]));
