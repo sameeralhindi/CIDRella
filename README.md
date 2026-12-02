@@ -9,6 +9,11 @@ CIDRella is a small subnet planner (IPAM) for ISPs, campuses and data centres. I
 - **Main → sub-main → smaller subnets.** Add a big block, divide it, divide again. Every subnet lands in the right place on its own.
 - **Gateways** on sub-main subnets, shown on everything inside them.
 - **Customers:** name, contact, phone, email, allocation date and status (active, inactive, reserved, admin use) on any subnet. Each customer gets a page with all of their subnets.
+- **One record per customer** (contact, phone, email, account number, notes): edit it once on the customer page, and every subnet of that customer follows. **Print sheet** makes a one-page list of a customer's subnets with mask, gateway, usable range, broadcast, VLAN and site.
+- **Site / POP, VLAN, service, contract and a "hold until" date** on every subnet.
+- **Give out a free block** (Tools menu): pick a size like /29 and CIDRella finds the best-fitting free space, so big blocks stay whole.
+- **Health check** (Tools menu): customers without contact details, the same customer spelled two ways, expired holds, long-reserved subnets, names breaking the naming rule, active subnets nobody owns. The home page warns when a main block is running low and forecasts when the free IPv4 runs out.
+- **Addresses and notes** on each subnet: label single IPs (router, static IP of a customer), keep a dated notes journal, and run a **ping check** (IPv4, up to a /22).
 - **Network ID lookup:** type the first IP of a subnet (or any IP inside it, or part of a customer name) to see who has it.
 - **Used / free view** with counts, filters and the space not divided out yet.
 - A **planner** table to divide and join blocks visually, a **subnet calculator**, a **history** of every change and an optional **naming rule**.
@@ -58,8 +63,29 @@ Everything is kept in `cidrella.db` next to the program. An admin can do all of 
 - **Restore this backup**: replaces everything with a backup file.
 - **Start fresh**: wipes everything and begins from zero, keeping or removing the user accounts. Removing them goes back to first-time setup.
 
+**Automatic backups** are on by default: once a day CIDRella saves a copy in the backups folder (or the folder you choose) and keeps the newest 14 (you can change both). Under **Settings** you can also set the low-space warning percentage.
+
 Before any restore or fresh start, CIDRella saves a full copy in the `backups` folder next to the program, so nothing is lost by mistake.
 To hand CIDRella to another team, give them only the exe: it starts empty and they set it up themselves.
+
+## API (read only)
+
+An admin creates a token under **Settings › API tokens** (shown once, copy it then). A token can only read: any request that is not a GET is refused. It works for `/api/c/*` and `/api/export.csv`:
+
+| Endpoint | Returns |
+|---|---|
+| `/api/c/subnets` | every subnet, plus free gaps and customers |
+| `/api/c/subnets/<id>` | one subnet in detail |
+| `/api/c/lookup?q=` | find by network ID, IP or customer name |
+| `/api/c/customers` | the customer records |
+| `/api/c/health` | the health check |
+| `/api/export.csv` | everything as CSV |
+
+```
+curl -H "Authorization: Bearer <token>" https://<server>:8820/api/c/lookup?q=203.0.113.16
+```
+
+Use `-k` with curl if you rely on the self-made HTTPS certificate.
 
 ## Build the exe
 
@@ -88,6 +114,17 @@ The tests use a temporary database, never `cidrella.db`.
 | `test_cidrella.py` | checks |
 
 Example addresses in the docs and tests use the documentation ranges 192.0.2.0/24, 198.51.100.0/24 and 203.0.113.0/24 (RFC 5737).
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+Release builds are made from this repository by GitHub Actions (`.github/workflows/build.yml`) and every signing request is approved by hand.
+
+- Committers and reviewers: [Sameer Alhindi](https://github.com/sameeralhindi)
+- Approvers: [Sameer Alhindi](https://github.com/sameeralhindi)
+
+**Privacy:** this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. (Everything stays in the `cidrella.db` file next to the program; the optional ping check only sends pings to addresses the user chooses.)
 
 ## Credits
 

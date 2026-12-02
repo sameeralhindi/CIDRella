@@ -132,7 +132,7 @@ function ask(title,fields,note){return new Promise(res=>{const f=$('#dlgf');
   f.onsubmit=e=>fin(e.submitter&&e.submitter.value=='ok'?vals():null);d.oncancel=()=>fin(null);
   f.onkeydown=e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();fin(vals());d.close('ok')}};   // Enter = Save (it used to hit Cancel, the first button)
   d.onclose=()=>fin(d.returnValue=='ok'?vals():null);
-  fields.forEach(x=>{if(x.pick)pick($('#d-'+x.k))});d.returnValue='';d.showModal();f.querySelector('input,select,textarea')?.focus()})}
+  fields.forEach(x=>{if(x.pick){pick($('#d-'+x.k));if(x.k=='customer')$('#d-customer').addEventListener('input',prefill('d-'))}});d.returnValue='';d.showModal();f.querySelector('input,select,textarea')?.focus()})}
 function panel(title,html){const f=$('#dlgf');f.onsubmit=null;
   f.onkeydown=e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();(e.target.closest('.row')||f).querySelector('button.pri')?.click()}};   // Enter presses this row's main button, never Close
   f.innerHTML=`<h2>${esc(title)}</h2>${html}<div class="row" style="margin-top:16px;justify-content:flex-end"><button value="cancel">Close</button></div>`;const d=$('#dlg');d.onclose=d.oncancel=null;d.showModal()}
@@ -157,6 +157,8 @@ async function start(){ME=await api('/api/me');
   await load();if(!ME.auth&&ME.role==='admin')usersPanel()}
 const custOf=()=>{const h=location.hash.match(/^#cust\/(.+)$/);try{return h?decodeURIComponent(h[1]):''}catch(e){return ''}};
 const custLink=n=>n&&can('customers')?`<a class="cl" href="#cust/${encodeURIComponent(n)}" title="Every subnet of ${esc(n)}">${esc(n)}</a>`:esc(n);
+const custRec=n=>{n=String(n||'').trim().toLowerCase();const m=ALL.customers||{}, k=n&&Object.keys(m).find(x=>x.toLowerCase()===n);return k?m[k]:null};
+const prefill=p=>e=>{const c=custRec(e.target.value);if(c)['contact','phone','email'].forEach(k=>{const i=$('#'+p+k);if(i&&!i.value)i.value=c[k]||''})};   // picking an existing customer fills only the empty contact boxes
 function custList(){const m={};for(const s of ALL.subnets)if(s.customer)m[s.customer]=(m[s.customer]||0)+1;return Object.entries(m).sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true}))}
 function fillCust(){const c=$('#cust'), cs=custList(), v=custOf();c.hidden=!can('customers')||!cs.length;
 c.value=v}
@@ -187,8 +189,9 @@ async function fetchAll(){ALL=await req('subnets');by=Object.fromEntries(ALL.sub
 async function load(){await fetchAll();if(cur&&!by[cur])cur=null;await render()}
 const render=run(async()=>{const q=$('#q').value.trim().toLowerCase();hideMenu();const my=++seq;
   if(custOf()&&!custList().some(([n])=>n===custOf())){history.replaceState(null,'','#');$('#cust').value=''}   // renamed or freed: no such customer any more
-  if((q||filt!='all')&&location.hash==='#calc')history.replaceState(null,'',location.pathname);   // a search or filter takes you out of the calculator
+  if((q||filt!='all')&&/^#(calc|health)$/.test(location.hash))history.replaceState(null,'',location.pathname);   // a search or filter takes you out of the calculator
   if(location.hash==='#calc')return drawCalc();PLAN=null;
+  if(location.hash==='#health'){const h=await req('health');if(my===seq)drawHealth(h);return}
   if(q||filt!='all'||custOf())return drawResults(q,custOf());if(cur){const d=await req('subnets/'+cur);if(my===seq)drawSubnet(d);return}drawHome()});   // a slow answer must not replace a newer view
 let seq=0;
 async function jump(){const q=$('#q').value.trim();if(!q)return;const r=await req('lookup?q='+encodeURIComponent(q));
@@ -198,35 +201,54 @@ async function jump(){const q=$('#q').value.trim();if(!q)return;const r=await re
 function tile(s){if(s.gap)return `<div class="tile gap" data-gap="${s.cidr}" title="Free space: click for options"><div class="net">${esc(s.network)}<span>/${s.prefix}</span></div><div class="who" style="color:var(--good)">${s.held?'Spare':'Free'}</div><div class="sub">${ips(s)}</div><div class="sub">${s.held?'inside a given-out block':ED()?'click to use it':'nobody yet'}</div></div>`;
   const split=s.kids>0, pct=split?Number(s.used_space)/Number(s.size):0, pc=Math.round(pct*100)||(pct>0?'<1':0);
   return `<div class="tile" data-id="${s.id}" style="--c:${color(s)}">${split?`<span class="in">${s.kids} inside ›</span>`:''}<div class="net">${esc(s.network)}<span>/${s.prefix}</span></div>
-   <div class="who">${s.customer?custLink(s.customer):esc(s.name)||(split?'':`<span class="mute" style="font-weight:400">${s.assigned&&!can('customers')?'given out (hidden)':s.held?'part of a given-out block':'nobody yet'}</span>`)}</div><div class="sub">${ips(s)}${s.gw?' · gw '+esc(s.gw):''}</div>
+   <div class="who">${s.customer?custLink(s.customer):esc(s.name)||(split?'':`<span class="mute" style="font-weight:400">${s.assigned&&!can('customers')?'given out (hidden)':s.held?'part of a given-out block':'nobody yet'}</span>`)}</div><div class="sub">${ips(s)}${s.gw?' · gw '+esc(s.gw):''}</div>${s.site||s.vlan||s.service?`<div class="sub">${esc([s.site,s.vlan&&'VLAN '+s.vlan,s.service].filter(Boolean).join(' · '))}</div>`:''}
    ${split?`<div class="meter" title="${pc}% of the IPs given out"><i style="width:${pct*100}%"></i></div><div class="sub">${s.given} given out · ${pc}% in use</div>`:`<div style="margin-top:6px">${pill(s.status)}${s.allocated?` <span class="sub">since ${esc(s.allocated)}</span>`:''}</div>`}</div>`}
 const addTile=(label)=>ED()?`<div class="tile add" data-add>＋ ${label}</div>`:'';
 
 // ---------- home ----------
 function drawHome(){const sub=ALL.subnets, used=sub.filter(s=>s.assigned), free=sub.filter(s=>s.state=='free'), roots=sub.filter(s=>s.parent===null).sort(order);
   const v4free=[...free,...sub.filter(s=>s.kids)].filter(s=>s.version==4).reduce((a,s)=>a+Number(s.kids?s.gap_space:s.size),0), nfree=free.length+sub.reduce((a,s)=>a+(s.gap_count||0),0);   // every free gap, not only the 200 per block that are drawn
+  const w=ME.warn_pct||10, low=roots.filter(s=>s.version==4&&(1-(s.assigned?1:Number(s.used_space)/Number(s.size)))*100<w), since=new Date(Date.now()-182*864e5).toISOString().slice(0,10),
+    rate=sub.filter(s=>s.version==4&&s.assigned&&!s.held&&s.allocated>=since).reduce((a,s)=>a+Number(s.size),0)/6, bk=ME.backup_last, old=!bk||Date.now()/1000-bk>2*86400;
   $('#view').innerHTML=`${!ME.auth&&ME.role==='admin'?`<p class="help"><b>Welcome!</b> No accounts yet, so anyone at this PC is admin. Open 👤 your name in the top bar › <b>Users</b> and create your admin account first.</p>`:''}
+   ${low.length?`<div class="card" style="border-color:var(--warn);padding:10px 16px"><b style="color:var(--warn)">Running low:</b> ${low.slice(0,5).map(s=>`<a href="#subnet-${s.id}">${esc(s.cidr)}</a> (${Math.round((1-(s.assigned?1:Number(s.used_space)/Number(s.size)))*100)}% free)`).join(', ')}${low.length>5?` and ${low.length-5} more`:''}.${rate?` At the last 6 months' rate (${Math.round(rate).toLocaleString()} IPs/month) the free IPv4 lasts about ${Math.max(1,Math.round(v4free/rate))} month${Math.round(v4free/rate)>1?'s':''}.`:''}</div>`:''}
+   ${ME.role==='admin'?`<p class="small ${old?'':'mute'}" style="margin:0 0 10px;${old?'color:var(--warn)':''}">${old?'⚠ ':''}Last backup: ${bk?when(bk):'never'}${old?' (more than 2 days ago: check Settings › automatic backups)':''} <span id="hx"></span></p>`:'<span id="hx"></span>'}
    <div class="stat"><div><b>${sub.length}</b><span>subnets</span></div><div><b style="color:var(--acc)">${used.length}</b><span>given out</span></div>
     <div><b style="color:var(--good)">${nfree.toLocaleString()}</b><span>free</span></div><div><b style="color:var(--good)">${v4free.toLocaleString()}</b><span>free IPv4 addresses</span></div></div>
    <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Your subnets</h2>${sub.length?`<span class="seg"><button class="${mode=='tiles'?'on':''}" data-mode="tiles">Tiles</button><button class="${mode=='table'?'on':''}" data-mode="table">Table</button></span>`:''}</div>
    ${sub.length?'':`<p class="help">Start with your biggest block: click <b>＋ Add subnet</b> and type something like <span class="mono">203.0.113.0/24</span>. Then open it and divide it into smaller pieces. Already have a spreadsheet? <b>Tools › Import</b>.</p>`}
    <div id="ov"></div>`;
   document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;drawHome()});
+  req('health').then(h=>{const n=(h.find(g=>g.kind=='hold_expired')||{}).count;if(n&&$('#hx'))$('#hx').innerHTML=`· <a href="#health">${n} reservation${n==1?'':'s'} expired</a>`}).catch(()=>{});
   $('#ov').innerHTML=mode=='table'&&sub.length?table([...sub,...ALL.gaps].sort(order),true)
     :`<div class="tiles">${roots.map(tile).join('')}${addTile('Add a main subnet')}</div>`}
-function table(rows,indent){return rows.length?`<div class="card tw"><table><tr><th>Network ID</th><th>Mask</th><th>Range</th><th>Customer / name</th><th>Contact</th><th>Gateway</th><th>Since</th><th>Status</th></tr>${rows.slice(0,2000).map(s=>
+function table(rows,indent){return rows.length?`<div class="card tw"><table><tr><th>Network ID</th><th>Mask</th><th>Range</th><th>Customer / name</th><th>Contact</th><th>Gateway</th><th>Site</th><th>VLAN</th><th>Since</th><th>Status</th></tr>${rows.slice(0,2000).map(s=>
   `<tr ${s.gap?`data-gap="${s.cidr}"`:`data-id="${s.id}"`}><td class="mono" style="padding-left:${8+(indent?s.depth*16:0)}px">${esc(s.network)}</td><td class="mono small">${maskOf(s)}</td><td class="small">${ips(s)}</td>
-   <td><b>${custLink(s.customer)}</b> ${esc(s.name)}</td><td class="small">${esc([s.contact,s.phone,s.email].filter(Boolean).join(' · '))}</td><td class="mono small">${s.gap?'':esc(s.gw)}</td><td class="small">${esc(s.allocated)}</td><td>${s.gap?`<span class="mute small">${s.held?'spare':'free space'}</span>`:s.status?pill(s.status):s.state=='split'?'<span class="mute small">divided</span>':s.held?'<span class="mute small">in a given-out block</span>':pill('')}</td></tr>`).join('')}</table>${rows.length>2000?`<p class="mute small">Showing the first 2,000 of ${rows.length.toLocaleString()}. Search or pick Given out / Free to narrow it down, or use Tools › Export to Excel for everything.</p>`:''}</div>`:'<p class="mute">Nothing matches.</p>'}
+   <td><b>${custLink(s.customer)}</b> ${esc(s.name)}</td><td class="small">${esc([s.contact,s.phone,s.email].filter(Boolean).join(' · '))}</td><td class="mono small">${s.gap?'':esc(s.gw)}</td><td class="small">${esc(s.site)}</td><td class="small">${esc(s.vlan)}</td><td class="small">${esc(s.allocated)}</td><td>${s.gap?`<span class="mute small">${s.held?'spare':'free space'}</span>`:s.status?pill(s.status):s.state=='split'?'<span class="mute small">divided</span>':s.held?'<span class="mute small">in a given-out block</span>':pill('')}</td></tr>`).join('')}</table>${rows.length>2000?`<p class="mute small">Showing the first 2,000 of ${rows.length.toLocaleString()}. Search or pick Given out / Free to narrow it down, or use Tools › Export to Excel for everything.</p>`:''}</div>`:'<p class="mute">Nothing matches.</p>'}
 
 // ---------- search / filter results ----------
-function drawResults(q,cn){const rows=[...ALL.subnets,...ALL.gaps].filter(s=>(!cn||s.customer===cn)&&(filt=='all'||(filt=='used'?isUsed(s):s.state=='free'))&&(!q||[s.cidr,s.network,s.name,s.customer,s.contact,s.phone,s.email,s.gw,s.descr].join(' ').toLowerCase().includes(q))).sort(order);
-  const c0=cn&&rows.find(s=>s.contact||s.phone||s.email), tot=rows.filter(s=>s.version==4&&!(by[s.parent]&&by[s.parent].customer===s.customer)).reduce((a,s)=>a+Number(s.size),0);
-  $('#view').innerHTML=`${cn?`<div class="card"><span class="lvl">Customer</span><div class="big">👥 ${esc(cn)}</div><div class="say">${rows.length} subnet${rows.length==1?'':'s'}${tot?` · ${tot.toLocaleString()} IPv4 addresses`:''}${c0?` · ${esc([c0.contact,c0.phone,c0.email].filter(Boolean).join(' · '))}`:''}</div></div>`:''}
+function drawResults(q,cn){const rows=[...ALL.subnets,...ALL.gaps].filter(s=>(!cn||s.customer===cn)&&(filt=='all'||(filt=='used'?isUsed(s):s.state=='free'))&&(!q||[s.cidr,s.network,s.name,s.customer,s.contact,s.phone,s.email,s.gw,s.descr,s.site,s.vlan,s.service].join(' ').toLowerCase().includes(q))).sort(order);
+  const rec=cn&&custRec(cn)||{}, info=[rec.contact,rec.phone,rec.email,rec.account&&'Account '+rec.account].filter(Boolean).join(' · '), tot=rows.filter(s=>s.version==4&&!(by[s.parent]&&by[s.parent].customer===s.customer)).reduce((a,s)=>a+Number(s.size),0);
+  $('#view').innerHTML=`${cn?`<div class="card"><div class="row" style="justify-content:space-between"><span class="lvl">Customer</span><span class="row">${ED()?'<button id="b_cedit">Edit customer…</button>':''}<button id="b_cprint">🖨 Print sheet</button></span></div><div class="big">👥 ${esc(cn)}</div><div class="say">${rows.length} subnet${rows.length==1?'':'s'}${tot?` · ${tot.toLocaleString()} IPv4 addresses`:''}${info?` · ${esc(info)}`:''}</div>${rec.notes?`<div class="small mute" style="margin-top:4px;white-space:pre-wrap">${esc(rec.notes)}</div>`:''}</div>`:''}
    <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">${rows.length} ${filt=='used'?'given-out':filt=='free'?'free':''} subnet${rows.length==1?'':'s'}${cn?` of ${esc(cn)}`:''}${q?` matching “${esc(q)}”`:''}</h2>
    <span class="seg"><button class="${mode!='table'?'on':''}" data-mode="tiles">Tiles</button><button class="${mode=='table'?'on':''}" data-mode="table">Table</button></span></div>
    ${q&&/^[\d.:a-f]+$/i.test(q)?'<p class="mute small">Press Enter to open the subnet that starts at this network ID.</p>':''}
    ${mode=='table'?table(rows):rows.length?`<div class="tiles">${rows.slice(0,500).map(tile).join('')}</div>${rows.length>500?`<p class="mute small">Showing the first 500 of ${rows.length.toLocaleString()} as tiles. Switch to Table to see up to 2,000, or search to narrow it down.</p>`:''}`:'<p class="mute">Nothing matches.</p>'}`;
-  document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;drawResults(q,cn)})}
+  document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;drawResults(q,cn)});
+  if(cn){$('#b_cprint').onclick=()=>printSheet(cn);if($('#b_cedit'))$('#b_cedit').onclick=()=>editCust(cn,rec)}}
+const editCust=run(async(n,r)=>{const v=await ask('Edit customer '+n,[{k:'name',label:'Name',value:n},{k:'contact',label:'Contact person',value:r.contact||''},{k:'phone',label:'Phone',value:r.phone||'',type:'tel'},{k:'email',label:'Email',value:r.email||'',type:'email'},
+   {k:'account',label:'Account / billing number',value:r.account||''},{k:'notes',label:'Notes',value:r.notes||'',area:1}],'Renaming changes the customer on all of their subnets.');
+  if(!v)return;const nn=v.name.trim()||n;await req('customers',{...v,name:n,new_name:nn!==n?nn:undefined});toast('Saved '+nn,1);await fetchAll();
+  if(custOf()===nn)await render();else location.hash='#cust/'+encodeURIComponent(nn)});
+// a plain page for the printer: its own window, so the app's colours and menus stay out of it
+function printSheet(cn){const r=custRec(cn)||{}, rows=ALL.subnets.filter(s=>s.customer===cn).sort(order), w=window.open('','_blank');if(!w)return toast('Allow pop-ups for this site to print');
+  const td=x=>`<td>${esc(x)}</td>`;
+  w.document.write(`<!doctype html><title>${esc(cn)}</title><style>body{font:13px/1.4 system-ui,sans-serif;margin:24px}table{border-collapse:collapse;width:100%;margin-top:14px}td,th{border:1px solid;padding:4px 6px;text-align:left}h1{margin:0;font-size:20px}</style>
+   <h1>${esc(cn)}</h1><div>${esc(ME.org)}${ME.org?' · ':''}${today()}</div><div>${esc([r.contact,r.phone,r.email,r.account&&'Account '+r.account].filter(Boolean).join(' · '))}</div>
+   <table><tr><th>Subnet</th><th>Mask</th><th>Gateway</th><th>Usable range</th><th>Broadcast</th><th>VLAN</th><th>Site</th><th>Status</th><th>Since</th></tr>${rows.map(s=>`<tr>${td(s.cidr)}${td(s.mask)}${td(s.gw)}${td(s.first+' – '+s.last)}${td(s.broadcast)}${td(s.vlan)}${td(s.site)}${td(ME.statuses[s.status]||'')}${td(s.allocated)}</tr>`).join('')}</table>`);
+  w.document.close();w.focus();setTimeout(()=>w.print(),300)}
+function drawHealth(h){$('#view').innerHTML=`<div class="crumbs"><a href="#">🏠 All</a> › <b>Health check</b></div><div class="card"><h2>Health check</h2><p class="mute" style="margin:0">Things worth a look. Click a row to open that subnet.</p></div>`+
+  h.map(g=>`<div class="card"><h3>${esc(g.title.toUpperCase())} · ${g.count}</h3>${g.items.length?`<div class="tw" style="max-height:50vh;overflow:auto"><table>${g.items.map(i=>`<tr data-id="${i.id}"><td class="mono">${esc(i.cidr)}</td><td class="small">${esc(i.detail)}</td></tr>`).join('')}</table></div>${g.count>g.items.length?`<p class="mute small" style="margin:6px 0 0">Showing the first ${g.items.length}.</p>`:''}`:'<p class="small" style="margin:0"><span style="color:var(--good)">✓</span> All clear</p>'}</div>`).join('')}
 
 // ---------- one subnet (you are "inside" it) ----------
 function drawSubnet(d){D=d;const s=by[d.id]||d, ed=ED(), v4=d.version==4, k=kidsOf(d.id);
@@ -254,20 +276,45 @@ function drawSubnet(d){D=d;const s=by[d.id]||d, ed=ED(), v4=d.version==4, k=kids
     <div><label>Since</label><input id="f-allocated" type="date" value="${esc(d.allocated)}"></div>
     <div><label>Status</label><select id="f-status"><option value="" ${d.status?'':'selected'}>Free</option>${sts}</select></div>
     <div><label>Gateway</label><input id="f-gateway" class="mono" value="${esc(d.gateway)}" placeholder="${d.gw_from?esc(d.gw)+' (from above)':v4&&d.prefix<31?esc(d.first):''}"></div>
-    <div><label>Name</label><input id="f-name" value="${esc(d.name)}" placeholder="optional"></div><div><label>Notes</label><input id="f-descr" value="${esc(d.descr)}" placeholder="optional"></div></div>
+    <div><label>Name</label><input id="f-name" value="${esc(d.name)}" placeholder="optional"></div><div><label>Notes</label><input id="f-descr" value="${esc(d.descr)}" placeholder="optional"></div>
+    <div><label>Site / POP</label><input id="f-site" value="${esc(d.site)}" placeholder="optional"></div><div><label>VLAN</label><input id="f-vlan" type="number" min="1" max="4094" value="${esc(d.vlan)}" placeholder="1 to 4094"></div>
+    <div><label>Service</label><input id="f-service" value="${esc(d.service)}" placeholder="e.g. Fibre 100M"></div><div><label>Contract / ticket</label><input id="f-contract" value="${esc(d.contract)}" placeholder="optional"></div>
+    <div><label>Hold until</label><input id="f-hold_until" type="date" value="${esc(d.hold_until)}" title="For a Reserved subnet: the health check tells you when the hold has run out"></div></div>
     <div class="row" style="margin-top:12px"><button class="pri" id="save">Save</button></div></div>`
    :`<div class="card" style="margin-top:14px"><h3>DETAILS</h3><div class="facts" style="margin:0"><div><span>Customer</span>${can('customers')?esc(d.customer)||'<span class="mute">nobody yet</span>':'<span class="mute">hidden for your account</span>'}</div>
      ${can('customers')?`<div><span>Contact person</span>${esc(d.contact)||'-'}</div><div><span>Phone</span>${d.phone?`<a href="tel:${esc(d.phone)}">${esc(d.phone)}</a>`:'-'}</div><div><span>Email</span>${d.email?`<a href="mailto:${esc(d.email)}">${esc(d.email)}</a>`:'-'}</div>`:''}
-     <div><span>Since</span>${esc(d.allocated)||'-'}</div><div><span>Status</span>${pill(d.status)}</div><div><span>Name</span>${esc(d.name)||'-'}</div><div><span>Notes</span>${esc(d.descr)||'-'}</div></div></div>`}
+     <div><span>Since</span>${esc(d.allocated)||'-'}</div><div><span>Status</span>${pill(d.status)}</div><div><span>Name</span>${esc(d.name)||'-'}</div><div><span>Notes</span>${esc(d.descr)||'-'}</div>
+     <div><span>Site / POP</span>${esc(d.site)||'-'}</div><div><span>VLAN</span>${esc(d.vlan)||'-'}</div><div><span>Service</span>${esc(d.service)||'-'}</div>${can('customers')?`<div><span>Contract / ticket</span>${esc(d.contract)||'-'}</div>`:''}<div><span>Hold until</span>${esc(d.hold_until)||'-'}</div></div></div>`}
+  ${v4?`<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">ADDRESSES</h3><span class="row">${ed&&d.prefix>=22?'<button id="b_ping" title="Ping every usable address once">Ping check</button>':''}${ed?'<button id="b_ipadd">＋ Address</button>':''}</span></div>
+   <div id="pingr">${pingBox(d)}</div><div id="ips"></div></div>`:''}
+  ${can('customers')?`<div class="card"><h3>NOTES</h3>${ed?'<div class="row" style="margin-bottom:6px"><input id="nt" maxlength="2000" placeholder="Write a note: who called, what was agreed…" style="flex:1;min-width:200px"><button class="pri" id="b_nt">Add note</button></div>':''}<div id="nts"></div></div>`:''}
   ${can('history')?`<div class="card"><details id="hd"><summary><b>History</b> <span class="mute small">who changed what, and when</span></summary><div id="hist" class="tw" style="margin-top:8px"></div></details></div>`:''}`;
   if(ed){$('#save').onclick=saveForm;$('#b_give').onclick=()=>giveCustomer(s);$('#b_more').onclick=e=>btnMenu(e,()=>subnetMenu(s,true));
     if($('#dvgo')){$('#dvgo').onclick=()=>divide(s,+$('#dv').value);$('#tkgo').onclick=()=>takeOne(s,+$('#dv').value)}}
-  if($('#f-customer'))pick($('#f-customer'));SNAP=ed?formVals():null;
+  if($('#f-customer')){pick($('#f-customer'));$('#f-customer').addEventListener('input',prefill('f-'))}SNAP=ed?formVals():null;
+  if($('#b_ping'))$('#b_ping').onclick=()=>doPing(d);if($('#b_ipadd'))$('#b_ipadd').onclick=()=>ipEdit(d,{});
+  if($('#ips'))loadIps(d).catch(toast);if($('#nts'))loadNotes(d).catch(toast);
+  if($('#b_nt')){const add=once(async()=>{const t=$('#nt').value.trim();if(!t)return;await req('notes',{cidr:d.cidr,text:t});$('#nt').value='';loadNotes(d)});$('#b_nt').onclick=add;$('#nt').onkeydown=e=>{if(e.key==='Enter')add()}}
   document.querySelectorAll('.form input').forEach(i=>i.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.defaultPrevented)saveForm()}));   // Enter saves, like in the pop-ups
   if($('#plan')){PLAN={mode:'real',root:d.id};$('#plan').innerHTML=planTable(realTree(by[d.id]))}
   document.querySelectorAll('[data-in]').forEach(b=>b.onclick=()=>{try{localStorage.setItem('inside',b.dataset.in)}catch(e){}drawSubnet(D)});
   if($('#hd'))$('#hd').ontoggle=run(async()=>{if($('#hd').open)$('#hist').innerHTML=histTable(await req('history?target='+encodeURIComponent(d.cidr)),1)})}
 
+const when=ts=>new Date(ts*1000).toLocaleString('sv-SE').slice(0,16);
+const pingBox=d=>d.ping?`<p class="small" style="margin:8px 0 0"><b>${d.ping.alive.length} of ${num(d.ping.total??d.usable)}</b> answered · ${when(d.ping.ts)}${d.ping.alive.length?`<span class="mono" style="display:block;margin-top:2px">${esc(d.ping.alive.join(', '))}</span>`:''}<span class="mute" style="display:block">Some customers block ping, so an address that is quiet may still be in use.</span></p>`:'';
+const doPing=once(async d=>{const b=$('#b_ping');b.disabled=true;b.textContent='Pinging…';
+  try{d.ping=await req(`subnets/${d.id}/ping`,{});if(D===d)$('#pingr').innerHTML=pingBox(d)}finally{if(b.isConnected){b.disabled=false;b.textContent='Ping check'}}});
+async function loadIps(d){const r=await req('ips?cidr='+encodeURIComponent(d.cidr));if(D!==d||!$('#ips'))return;
+  $('#ips').innerHTML=r.length?`<div class="tw" style="margin-top:6px"><table><tr><th>Address</th><th>Label</th><th>Status</th><th>Notes</th><th></th></tr>${r.map((x,i)=>`<tr><td class="mono">${esc(x.addr)}</td><td>${esc(x.label)}</td><td>${x.status=='reserved'?'Reserved':'Used'}</td><td class="small">${esc(x.notes)}</td>
+   <td style="white-space:nowrap;text-align:right">${ED()?`<button class="sm" data-ipe="${i}">Edit</button> <button class="sm del" data-ipd="${i}">Delete</button>`:''}</td></tr>`).join('')}</table></div>`:'<p class="mute small" style="margin:8px 0 0">No single addresses written down yet (gateway, router, a customer\'s static IP…).</p>';
+  document.querySelectorAll('[data-ipe]').forEach(b=>b.onclick=()=>ipEdit(d,r[+b.dataset.ipe]));
+  document.querySelectorAll('[data-ipd]').forEach(b=>b.onclick=run(async()=>{const x=r[+b.dataset.ipd];if(!confirm('Delete the entry for '+x.addr+'?'))return;await req('ips/delete',{addr:x.addr});loadIps(d)}))}
+const ipEdit=run(async(d,x)=>{const v=await ask(x.addr?'Address '+x.addr:'Add an address in '+d.cidr,[{k:'addr',label:'IP address',value:x.addr||'',mono:1,ph:d.first},{k:'label',label:'What it is',value:x.label||''},
+   {k:'status',label:'Status',value:x.status||'used',options:[['used','Used'],['reserved','Reserved']]},{k:'notes',label:'Notes',value:x.notes||''}]);
+  if(!v)return;v.addr=v.addr.trim();await req('ips',v);if(x.addr&&x.addr!==v.addr)await req('ips/delete',{addr:x.addr});toast('Saved '+v.addr,1);loadIps(d)});
+async function loadNotes(d){const r=await req('notes?cidr='+encodeURIComponent(d.cidr));if(D!==d||!$('#nts'))return;
+  $('#nts').innerHTML=r.length?r.map(n=>`<div style="padding:6px 0;border-top:1px solid var(--line2)"><div class="small mute">${when(n.ts)} · ${esc(n.user)}${ED()&&(n.user===ME.user||ME.role==='admin')?` · <a href="#" data-nd="${n.id}">delete</a>`:''}</div><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(n.text)}</div></div>`).join(''):'<p class="mute small" style="margin:0">No notes yet.</p>';
+  document.querySelectorAll('[data-nd]').forEach(a=>a.onclick=run(async e=>{e.preventDefault();if(!confirm('Delete this note?'))return;await req('notes/delete',{id:+a.dataset.nd});loadNotes(d)}))}
 // clicks: a subnet opens it, free space offers to use it, the dashed tile adds one
 document.addEventListener('click',e=>{if(e.target.closest('#dlg,.cm,input,select,button,a,summary'))return;
   if(e.target.closest('[data-add]'))return newSubnet(null,cur);
@@ -276,7 +323,7 @@ document.addEventListener('click',e=>{if(e.target.closest('#dlg,.cm,input,select
   if(ED())menu(e.clientX,e.clientY,gapMenu(el.dataset.gap))});
 
 // ---------- actions ----------
-const FIELDS=['customer','contact','phone','email','allocated','status','gateway','name','descr'];
+const FIELDS=['customer','contact','phone','email','allocated','status','gateway','name','descr','site','vlan','service','contract','hold_until'];
 const fieldsOf=s=>Object.fromEntries(FIELDS.map(k=>[k,s[k]||'']));
 async function patch(s,p,msg){await req('subnets/'+s.id,{...fieldsOf(s),...p});toast(msg||'Saved '+s.cidr,1);await load()}
 const saveForm=once(async()=>{const v={};FIELDS.forEach(k=>v[k]=$('#f-'+k).value);
@@ -295,7 +342,13 @@ const takeOne=once(async(s,p)=>{const r=await req(`subnets/${s.id}/take`,{prefix
 async function makeGap(cidr,quiet){const r=await req('subnets',{cidr});if(!quiet)toast('Subnet made',1);await load();return r.id}
 const custFields=s=>[{k:'customer',label:'Customer name (pick an existing one to link it)',value:s.customer||'',pick:1},{k:'contact',label:'Contact person',value:s.contact||''},
    {k:'phone',label:'Phone',value:s.phone||'',type:'tel'},{k:'email',label:'Email',value:s.email||'',type:'email'},{k:'allocated',label:'Since',value:s.allocated||today(),type:'date'},
-   {k:'status',label:'Status',value:s.status||'active',options:Object.entries(ME.statuses)}];
+   {k:'status',label:'Status',value:s.status||'active',options:Object.entries(ME.statuses)},{k:'site',label:'Site / POP (optional)',value:s.site||''},{k:'vlan',label:'VLAN (optional)',value:s.vlan||'',type:'number'},
+   {k:'service',label:'Service (optional)',value:s.service||''},{k:'contract',label:'Contract / ticket (optional)',value:s.contract||''},{k:'hold_until',label:'Hold until (optional)',value:s.hold_until||'',type:'date'}];
+// "Give out a free block": the server picks the best-fitting free space itself
+const freeBlock=run(async inside=>{const roots=ALL.subnets.filter(s=>s.parent===null&&s.version==4).sort(order), ps=[];for(let p=16;p<=32;p++)ps.push([p,`/${p} · ${num(2**(32-p))} IP${p==32?'':'s'}`]);
+  if(inside&&!roots.some(r=>r.id==inside))roots.push(by[inside]);
+  const v=await ask('Give out a free block',[{k:'prefix',label:'Size',value:29,options:ps},{k:'within',label:'Inside',value:inside||'',options:[['','Anywhere'],...roots.map(s=>[s.id,s.cidr+(s.name?' · '+s.name:'')])]},...custFields({})],'CIDRella uses the smallest free space the size fits in, so big blocks stay whole.');
+  if(!v)return;const {prefix,within,...f}=v, r=await req('allocate',{...f,prefix:+prefix,version:4,within:within?+within:undefined});toast('Gave out '+r.cidr,1);await load();go(r.id)});
 const giveCustomer=run(async s=>{const v=await ask('Give '+s.cidr+' to a customer',custFields(s));if(!v)return;await patch(s,v,'Given to '+v.customer)});
 // free space: ask first, create the subnet only on Save (Cancel leaves nothing behind)
 const giveFree=run(async cidr=>{const v=await ask('Give '+cidr+' to a customer',custFields({}));if(!v)return;await req('subnets',{cidr,...v});toast('Given to '+v.customer,1);await load()});
@@ -333,6 +386,7 @@ function subnetMenu(s,here){const ed=ED(), max=s.version==4?32:128;
    ed&&'-',ed&&{label:'Give to a customer…',act:()=>giveCustomer(s)},
    ed&&{label:'Status',sub:[...Object.entries(ME.statuses).map(([k,v])=>({label:v,dis:s.status==k||(!s.customer&&(k=='active'||k=='inactive')),act:run(()=>patch(s,{status:k}))})),'-',{label:'Free (take it back)',dis:!s.status&&!s.customer,act:run(()=>patch(s,{status:'',customer:'',contact:'',phone:'',email:'',allocated:''},'Free again'))}]},
    ed&&s.prefix<max&&{label:'Take one piece',sub:divideItems(s).map(x=>({label:'one /'+x.p+' · '+num(2**(max-x.p))+' IP'+(x.p==max?'':'s'),act:()=>takeOne(s,x.p)}))},
+   ed&&s.version==4&&!s.assigned&&!s.held&&s.prefix<32&&{label:'Give out a free block from here…',act:()=>freeBlock(s.id)},
    ed&&s.prefix<max&&{label:'Divide all into',sub:divideItems(s)},ed&&{label:'Add a subnet inside…',act:()=>newSubnet(null,s.id)},ed&&{label:'Set gateway…',act:()=>setGw(s)},ed&&{label:'Rename / notes…',act:()=>rename(s)},
    '-',{label:'Copy network ID',act:()=>copy(s.network)},{label:'Copy subnet',act:()=>copy(s.cidr)},s.version==4&&{label:'Copy network ID + mask',act:()=>copy(s.network+' '+s.mask)},
    can('history')&&{label:'History…',act:()=>historyPanel(s.cidr)},s.parent&&{label:'Go up one level',act:()=>go(s.parent)},
@@ -341,7 +395,7 @@ function gapMenu(cidr){const g=ALL.gaps.find(x=>x.cidr===cidr)||{network:cidr.sp
   return [{head:cidr+' · free space'},ED()&&{label:'Make it a subnet',act:once(async()=>{const id=await makeGap(cidr);go(id)})},ED()&&{label:'Give it to a customer…',act:()=>giveFree(cidr)},
    ED()&&g.prefix<(g.version==4?32:128)&&{label:'Divide into',sub:divideItems(g).map(x=>({label:x.label,act:run(async()=>{const id=await makeGap(cidr,true);if(id)await divide(by[id],x.p)})}))},'-',
    {label:'Copy network ID',act:()=>copy(g.network)},{label:'Copy subnet',act:()=>copy(cidr)}]}
-function toolsMenu(){return [{label:'Subnet calculator',act:()=>{$('#q').value='';location.hash='#calc'}},ED()&&{label:'Import from Excel…',act:importPanel},{label:'Export to Excel',act:()=>location.href='/api/export.csv'},can('history')&&{label:'History…',act:()=>historyPanel()}]}
+function toolsMenu(){return [{label:'Subnet calculator',act:()=>{$('#q').value='';location.hash='#calc'}},ED()&&{label:'Give out a free block…',act:()=>freeBlock()},{label:'Health check',act:()=>{$('#q').value='';location.hash='#health'}},ED()&&{label:'Import from Excel…',act:importPanel},{label:'Export to Excel',act:()=>location.href='/api/export.csv'},can('history')&&{label:'History…',act:()=>historyPanel()}]}
 function meMenu(){const a=ME.role==='admin', dark=document.documentElement.dataset.theme==='dark';
   return [{head:`${ME.user} · ${a?'admin':ED()?'can edit':'look only'}`},{label:dark?'Light mode':'Dark mode',act:()=>setTheme(dark?'light':'dark')},ME.auth&&{label:'Change password…',act:run(changePw)},
    a&&'-',a&&{label:'Users'+(ME.pending?` (${ME.pending} waiting)`:'')+'…',act:run(usersPanel)},a&&{label:'Settings…',act:run(settingsPanel)},a&&{label:'Update CIDRella…',act:updatePanel},
@@ -440,16 +494,28 @@ const histTable=(h,one)=>h.length?`<table><tr><th>When</th><th>Who</th>${one?'':
 const historyPanel=run(async target=>{const h=await req('history?limit=1000'+(target?'&target='+encodeURIComponent(target):''));panel(target?'History of '+target:'History',`<div class="tw" style="max-height:65vh;overflow:auto">${histTable(h,!!target)}</div>`)});
 
 // ---------- admin ----------
-async function settingsPanel(){const s=await req('rules');
+async function settingsPanel(){const s=await req('rules'), a=await api('/api/settings');
   panel('Settings',`<label>Your network's name or AS number (shown at the top for everyone)</label><input id="o1" value="${esc(ME.org)}" maxlength="40" placeholder="AS64500 or Example Networks">
    <label>Naming rule (optional): every subnet name must match this pattern</label><input id="r1" class="mono" value="${esc(s.name_rule)}" placeholder="e.g. [A-Z0-9-]+">
    <p class="mute small">Examples: <span class="mono">[A-Z0-9-]+</span> = capitals, digits and dashes · <span class="mono">(DC1|DC2|POP)-.+</span> = must start with DC1-, DC2- or POP-</p>
-   <button type="button" class="pri" id="sset">Save</button>
+   <label>Low-space warning: tell me on the home page when a main IPv4 block has less than this many percent free</label><input id="bw" type="number" min="1" max="90" value="${esc(a.warn_pct)}" style="max-width:120px">
+   <h3 style="margin-top:20px">AUTOMATIC BACKUPS</h3>
+   <label style="display:flex;align-items:center;gap:6px;color:var(--fg)"><input type="checkbox" id="ba" ${a.backup_auto=='1'?'checked':''}> Save a backup copy once a day</label>
+   <label>Folder for the copies</label><input id="bd" class="mono" value="${esc(a.backup_dir)}"><label>Copies to keep (1 to 365, the oldest are deleted)</label><input id="bk" type="number" min="1" max="365" value="${esc(a.backup_keep)}" style="max-width:120px">
+   <div style="margin-top:12px"><button type="button" class="pri" id="sset">Save</button></div>
    <h3 style="margin-top:20px">BACKUP AND START FRESH</h3>
    <p class="mute small" style="margin-top:0">A backup is one file with everything: subnets, customers, users, history and settings. CIDRella also keeps a copy in the <span class="mono">backups</span> folder next to the program before any restore or fresh start.</p>
    <div class="row"><button type="button" id="bdown">⬇ Download a backup</button></div>
    <div class="row" style="margin-top:8px"><input type="file" id="rfile" accept=".db" style="width:auto;flex:1"><button type="button" id="rgo" disabled>Restore this backup</button></div>
-   <div class="row" style="margin-top:8px"><button type="button" class="del" id="fresh">Start fresh…</button><span class="mute small">wipe everything and begin from zero, e.g. for a new team or network</span></div>`);
+   <div class="row" style="margin-top:8px"><button type="button" class="del" id="fresh">Start fresh…</button><span class="mute small">wipe everything and begin from zero, e.g. for a new team or network</span></div>
+   <h3 style="margin-top:20px">API TOKENS (READ ONLY)</h3>
+   <p class="mute small" style="margin-top:0">Let another program (a dashboard, a billing script) read subnets and customers. A token can never change anything. See the README for how to use it.</p>
+   <div id="tks"></div><div class="row" style="margin-top:8px"><input id="tn" placeholder="Name, like Grafana" maxlength="40" style="width:auto;flex:1"><button type="button" class="pri" id="tadd">Create token</button></div><div id="tnew"></div>`);
+  const tks=run(async()=>{const t=await api('/api/tokens');$('#tks').innerHTML=t.length?`<table>${t.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td class="small mute">made ${when(x.created).slice(0,10)} · ${x.last_used?'last used '+when(x.last_used):'never used'}</td><td style="text-align:right"><button type="button" class="sm del" data-tr="${esc(x.id)}">Revoke</button></td></tr>`).join('')}</table>`:'<p class="mute small">No tokens yet.</p>';
+    document.querySelectorAll('[data-tr]').forEach(b=>b.onclick=run(async()=>{if(!confirm('Revoke this token? Anything using it stops working.'))return;await api('/api/tokens/delete',{id:b.dataset.tr});tks()}))});tks();
+  $('#tadd').onclick=run(async()=>{const r=await api('/api/tokens',{name:$('#tn').value.trim()});$('#tn').value='';
+    $('#tnew').innerHTML=`<div class="help" style="margin-top:8px"><b>Copy this token now: you won't see it again.</b><div class="row" style="margin-top:6px"><input id="tv" readonly class="mono" value="${esc(r.token)}" style="width:auto;flex:1"><button type="button" id="tcp">Copy</button></div></div>`;
+    $('#tv').onfocus=e=>e.target.select();$('#tcp').onclick=()=>copy(r.token);tks()});
   $('#bdown').onclick=()=>{location.href='/api/backup'};$('#rfile').onchange=()=>$('#rgo').disabled=!$('#rfile').files[0];
   $('#rgo').onclick=run(async()=>{const f=$('#rfile').files[0];if(!f||!confirm(`Replace EVERYTHING in CIDRella with the backup ${f.name}?
 What is here now is saved in the backups folder first.`))return;
@@ -459,7 +525,7 @@ What is here now is saved in the backups folder first.`))return;
       {k:'confirm',label:'Type START FRESH to confirm',value:'',ph:'START FRESH'}],'This deletes every subnet, customer, history entry and setting. A full backup is saved in the backups folder first, so it can be restored.');
     if(!v)return;const r=await api('/api/reset',{confirm:v.confirm,keep_users:v.users=='keep'});
     alert('Done: CIDRella is empty now. The old data was saved in the backups folder as '+r.backup);location.href='/'});
-  $('#sset').onclick=run(async()=>{await api('/api/settings',{org:$('#o1').value});await req('rules',{name_rule:$('#r1').value});ME.org=$('#o1').value.trim();$('#org').textContent=ME.org;$('#org').hidden=!ME.org;$('#dlg').close();toast('Settings saved',1)})}
+  $('#sset').onclick=run(async()=>{await api('/api/settings',{org:$('#o1').value,warn_pct:$('#bw').value,backup_auto:$('#ba').checked?'1':'0',backup_dir:$('#bd').value,backup_keep:$('#bk').value});ME.warn_pct=+$('#bw').value;await req('rules',{name_rule:$('#r1').value});ME.org=$('#o1').value.trim();$('#org').textContent=ME.org;$('#org').hidden=!ME.org;$('#dlg').close();toast('Settings saved',1)})}
 async function usersPanel(){const us=await api('/api/users'), P=ME.perm_names, pend=us.filter(u=>u.role=='pending'), real=us.filter(u=>u.role!='pending');
   panel('Users',`${!ME.auth?`<p class="help"><b>No accounts yet.</b> Create your own admin account first: sign-in turns on as soon as it exists.</p>`:''}
    <p class="mute small">Admins can do everything. For everyone else, tick what they may see or do. Everyone can see the subnets themselves.</p>

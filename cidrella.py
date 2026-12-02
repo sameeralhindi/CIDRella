@@ -7,13 +7,13 @@ This program is free software: you can redistribute it and/or modify it under th
 as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
 It is distributed WITHOUT ANY WARRANTY; see the LICENSE file for details.  SPDX-License-Identifier: GPL-3.0-or-later
 """
-import csv, io, ipaddress, itertools, re, time
+import concurrent.futures, csv, io, ipaddress, itertools, json, os, re, subprocess, time
 
 STATUSES = {"active": "Active", "inactive": "Inactive", "reserved": "Reserved", "admin": "Admin use"}
-FIELDS = ("name", "gateway", "customer", "contact", "phone", "email", "allocated", "status", "descr")
+FIELDS = ("name", "gateway", "customer", "contact", "phone", "email", "allocated", "status", "descr", "site", "vlan", "service", "contract", "hold_until")
 LEVELS = ("Main subnet", "Sub-main subnet", "Smaller subnet")
-CUSTOMER_FIELDS = ("customer", "contact", "phone", "email", "allocated")      # hidden from accounts without the "customers" tick box
-HIDE = re.compile(r"\b(customer|contact|phone|email|allocated) '.*?'(?: -> '.*?')?(?=[;,)]|$)")    # those fields as history writes them
+CUSTOMER_FIELDS = ("customer", "contact", "phone", "email", "allocated", "contract")      # hidden from accounts without the "customers" tick box
+HIDE = re.compile(r"\b(customer|contact|phone|email|allocated|contract) '.*?'(?: -> '.*?')?(?=[;,)]|$)")    # those fields as history writes them
 
 
 def init(c):
@@ -22,11 +22,22 @@ def init(c):
       gateway TEXT DEFAULT '', customer TEXT DEFAULT '', allocated TEXT DEFAULT '', status TEXT DEFAULT '',
       descr TEXT DEFAULT '', created REAL);
     CREATE TABLE IF NOT EXISTS history(ts REAL, user TEXT, target TEXT, msg TEXT);
-    CREATE INDEX IF NOT EXISTS history_target ON history(target, ts);""")
+    CREATE INDEX IF NOT EXISTS history_target ON history(target, ts);
+    CREATE TABLE IF NOT EXISTS customers(name TEXT PRIMARY KEY COLLATE NOCASE, contact TEXT DEFAULT '', phone TEXT DEFAULT '',
+      email TEXT DEFAULT '', account TEXT DEFAULT '', notes TEXT DEFAULT '', updated REAL);
+    CREATE TABLE IF NOT EXISTS ips(addr TEXT PRIMARY KEY, label TEXT DEFAULT '', status TEXT DEFAULT 'used', notes TEXT DEFAULT '', updated REAL, user TEXT);
+    CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY, cidr TEXT, ts REAL, user TEXT, text TEXT);
+    CREATE INDEX IF NOT EXISTS notes_cidr ON notes(cidr, ts);
+    CREATE TABLE IF NOT EXISTS pings(cidr TEXT PRIMARY KEY, ts REAL, alive TEXT);""")
     have = {r[1] for r in c.execute("PRAGMA table_info(subnets)")}
-    for col in ("contact", "phone", "email"):          # added in 2026.11.30: older databases get the columns on start
+    for col in ("contact", "phone", "email", "site", "vlan", "service", "contract", "hold_until"):   # added later: older databases get the columns on start
         if col not in have:
             c.execute(f"ALTER TABLE subnets ADD COLUMN {col} TEXT DEFAULT ''")
+    for (n,) in c.execute("SELECT DISTINCT customer FROM subnets WHERE customer<>''").fetchall():   # one record per customer, from the first details found
+        if not c.execute("SELECT 1 FROM customers WHERE name=?", (n,)).fetchone():
+            v = [next(iter(c.execute(f"SELECT {k} FROM subnets WHERE customer=? COLLATE NOCASE AND {k}<>'' ORDER BY id LIMIT 1", (n,)).fetchall()), [""])[0]
+                 for k in ("contact", "phone", "email")]
+            c.execute("INSERT INTO customers(name,contact,phone,email,updated) VALUES(?,?,?,?,?)", (n, *v, time.time()))
 
 
 # ---------- subnet math ----------
@@ -60,8 +71,12 @@ def calc(n):
 def tree(c):
     """All subnets sorted, each with its smallest containing subnet as parent and its depth (0 = main)."""
     rows = [dict(r) for r in c.execute("SELECT * FROM subnets")]
+    rec = {r[0].lower(): r for r in c.execute("SELECT name,contact,phone,email FROM customers")}
     for r in rows:
         r["net"] = ipaddress.ip_network(r["cidr"])
+        k = rec.get((r["customer"] or "").lower())                 # the customer's one record beats the subnet's own (older) copy
+        if k:
+            r["contact"], r["phone"], r["email"] = k[1] or "", k[2] or "", k[3] or ""
     rows.sort(key=lambda r: (r["net"].version, r["net"].network_address, r["net"].prefixlen))
     stack = []                                                     # sorted order puts every container right before its contents
     for r in rows:
@@ -140,7 +155,7 @@ def list_subnets(c, cust=True):
             state="split" if kids else "used" if assigned(r) or held[r["id"]] else "free"))
         gaps += [calc(g) | dict(parent=r["id"], gap=True, held=inner, state="used" if inner else "free", depth=r["depth"] + 1, level=LEVELS[min(r["depth"] + 1, 2)])
                  for g in free[:200]]
-    return dict(subnets=out, gaps=gaps)
+    return dict(subnets=out, gaps=gaps, customers=customers(c) if cust else {})
 
 
 def detail(c, sid, cust=True):
@@ -163,8 +178,9 @@ def detail(c, sid, cust=True):
         a = find(rows, p)
         path.insert(0, dict(id=a["id"], cidr=a["cidr"], name=a["name"], level=a["level"]))
         p = a["parent"]
-    return pub(s, cust) | calc(n) | dict(blocks=blocks, path=path, kids=len(kids),
-                                         coverage=sum(k["net"].num_addresses for k in kids) / size)
+    pg = c.execute("SELECT ts,alive FROM pings WHERE cidr=?", (s["cidr"],)).fetchone()
+    return pub(s, cust) | calc(n) | dict(blocks=blocks, path=path, kids=len(kids), coverage=sum(k["net"].num_addresses for k in kids) / size,
+                                         ping=dict(ts=pg[0], alive=json.loads(pg[1])) if pg else None)
 
 
 def pieces(c, sid, prefix):
@@ -195,6 +211,7 @@ def join(c, cidr, user):
     if not inside:
         raise ValueError(f"{n} isn't divided, nothing to join")
     c.executemany("DELETE FROM subnets WHERE id=?", [(r["id"],) for r in inside])
+    c.executemany("DELETE FROM pings WHERE cidr=?", [(r["cidr"],) for r in inside])
     log(c, user, str(n), f"joined back into one: removed {len(inside)} smaller subnet{'s' if len(inside) != 1 else ''}")
     return {"removed": len(inside)}
 
@@ -255,11 +272,29 @@ STATUS_WORDS = {"": "", "free": "", "active": "active", "used": "active", "in us
                 "admin": "admin", "admin use": "admin", "admin-use": "admin", "admin_use": "admin", "internal": "admin"}
 
 
+def day(s, what):
+    """'2026-11-29' or '29/11/2026' -> '2026-11-29'."""
+    m = re.fullmatch(r"(\d{4})-(\d{1,2})-(\d{1,2})", s) or re.fullmatch(r"(\d{1,2})[/.](\d{1,2})[/.](\d{4})", s)
+    if not m:
+        raise ValueError(f"{what} '{s}': use YYYY-MM-DD, e.g. 2026-11-29")
+    y, mo, dd = (m[1], m[2], m[3]) if len(m[1]) == 4 else (m[3], m[2], m[1])    # 29/11/2026 is day/month/year
+    try:
+        return time.strftime("%Y-%m-%d", time.strptime(f"{y}-{mo}-{dd}", "%Y-%m-%d"))
+    except ValueError:
+        raise ValueError(f"{what} '{s}' is not a real date")
+
+
+def check_email(s):
+    if s and not re.fullmatch(r"[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+", s):
+        raise ValueError(f"'{s}' doesn't look like an email address")
+
+
 def fields(c, b, n, stamp=True):
     d = {k: text(b, k) for k in FIELDS}
     if d["customer"]:                                # one spelling per customer: "acme  co" joins an existing "Acme Co"
         d["customer"] = " ".join(d["customer"].split())
-        same = c.execute("SELECT customer FROM subnets WHERE customer=? COLLATE NOCASE LIMIT 1", (d["customer"],)).fetchone()
+        same = c.execute("SELECT name FROM customers WHERE name=?", (d["customer"],)).fetchone() or \
+            c.execute("SELECT customer FROM subnets WHERE customer=? COLLATE NOCASE LIMIT 1", (d["customer"],)).fetchone()
         if same:
             d["customer"] = same[0]
     rx = setting(c, "name_rule")
@@ -275,21 +310,19 @@ def fields(c, b, n, stamp=True):
         if n.version == 4 and n.prefixlen < 31 and g in (n.network_address, n.broadcast_address):
             raise ValueError(f"gateway {g} is the {'network ID' if g == n.network_address else 'broadcast'} of {n}, pick another address")
         d["gateway"] = str(g)
-    if d["email"] and not re.fullmatch(r"[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+", d["email"]):
-        raise ValueError(f"'{d['email']}' doesn't look like an email address")
-    st = STATUS_WORDS.get(d["status"].lower(), d["status"].lower())
+    check_email(d["email"])
+    if d["vlan"]:
+        if not (d["vlan"].isdigit() and 1 <= int(d["vlan"]) <= 4094):
+            raise ValueError(f"VLAN '{d['vlan']}': use a number from 1 to 4094")
+        d["vlan"] = str(int(d["vlan"]))
+    if d["hold_until"]:
+        d["hold_until"] = day(d["hold_until"], "hold until")
+    st =STATUS_WORDS.get(d["status"].lower(), d["status"].lower())
     if st not in STATUSES and st:
         raise ValueError(f"status must be one of: {', '.join(STATUSES.values())}")
     d["status"] = st or ("active" if d["customer"] else "")   # a customer with no status is an active customer
     if d["allocated"]:
-        m = re.fullmatch(r"(\d{4})-(\d{1,2})-(\d{1,2})", d["allocated"]) or re.fullmatch(r"(\d{1,2})[/.](\d{1,2})[/.](\d{4})", d["allocated"])
-        if not m:
-            raise ValueError(f"allocation date '{d['allocated']}': use YYYY-MM-DD, e.g. 2026-11-29")
-        y, mo, dd = (m[1], m[2], m[3]) if len(m[1]) == 4 else (m[3], m[2], m[1])    # 29/11/2026 is day/month/year
-        try:
-            d["allocated"] = time.strftime("%Y-%m-%d", time.strptime(f"{y}-{mo}-{dd}", "%Y-%m-%d"))
-        except ValueError:
-            raise ValueError(f"allocation date '{d['allocated']}' is not a real date")
+        d["allocated"] = day(d["allocated"], "allocation date")
     elif d["customer"] and stamp:                    # only a new allocation gets today's date
         d["allocated"] = time.strftime("%Y-%m-%d")
     return d
@@ -300,10 +333,30 @@ def nobody(d):
         raise ValueError(f"'{STATUSES[d['status']]}' needs a customer: give it to a customer first (or use Reserved / Admin use)")
 
 
+def keep(c, d):
+    """A customer's contact, phone and email live on one record: save what this subnet says (never blanking it),
+    leave the subnet's own copy empty, and return the history lines for what changed."""
+    if not d["customer"]:
+        return []
+    old = c.execute("SELECT contact,phone,email FROM customers WHERE name=?", (d["customer"],)).fetchone()
+    new = {k: d[k] for k in ("contact", "phone", "email") if d[k]}
+    if old is None:
+        c.execute("INSERT INTO customers(name,updated) VALUES(?,?)", (d["customer"], time.time()))
+        old = {"contact": "", "phone": "", "email": ""}
+    ch = [f"{k} '{old[k] or ''}' -> '{v}'" for k, v in new.items() if (old[k] or "") != v]
+    if ch:
+        c.execute(f"UPDATE customers SET {', '.join(k + '=?' for k in new)}, updated=? WHERE name=?", (*new.values(), time.time(), d["customer"]))
+    d.update(contact="", phone="", email="")
+    return ch
+
+
 def add_subnet(c, b, user, history=True, stamp=True):
     n = net(b.get("cidr", ""))
     d = fields(c, b, n, stamp)
     nobody(d)
+    if c.execute("SELECT 1 FROM subnets WHERE cidr=?", (str(n),)).fetchone():     # before keep(): a refused row must not touch the customer
+        raise ValueError(f"{n} already exists")
+    ch = keep(c, d)
     try:
         cur = c.execute(f"INSERT INTO subnets(cidr,created,{','.join(d)}) VALUES(?,?{',?' * len(d)})", (str(n), time.time(), *d.values()))
     except Exception as e:
@@ -311,7 +364,7 @@ def add_subnet(c, b, user, history=True, stamp=True):
             raise ValueError(f"{n} already exists")
         raise
     if history:
-        log(c, user, str(n), "created" + "".join(f", {k} '{v}'" for k, v in d.items() if v))
+        log(c, user, str(n), "created" + "".join(f", {k} '{v}'" for k, v in d.items() if v) + "".join(f", {x}" for x in ch))
     return {"id": cur.lastrowid}
 
 
@@ -322,8 +375,9 @@ def update(c, sid, b, user, cust=True):
     new = fields(c, b if cust else {**b, **{k: old[k] for k in CUSTOMER_FIELDS}}, ipaddress.ip_network(old["cidr"]), stamp=not old["customer"])
     if new["status"] != (old["status"] or "") or old["customer"]:   # old rows already "active with nobody" can still be renamed
         nobody(new)
+    ch = keep(c, new) if cust else []                # without the customers tick the customer can't change, so there is nothing to save
     c.execute(f"UPDATE subnets SET {', '.join(f + '=?' for f in new)} WHERE id=?", (*new.values(), sid))
-    changes = [f"{k} '{old[k]}' -> '{v}'" for k, v in new.items() if (old[k] or "") != v]
+    changes = [f"{k} '{old[k]}' -> '{v}'" for k, v in new.items() if (old[k] or "") != v] + ch
     if changes:
         log(c, user, old["cidr"], "; ".join(changes))
     return {"ok": True}
@@ -333,6 +387,7 @@ def del_subnet(c, sid, user):
     rows = tree(c)
     s = find(rows, sid)
     c.execute("DELETE FROM subnets WHERE id=?", (sid,))
+    c.execute("DELETE FROM pings WHERE cidr=?", (s["cidr"],))
     log(c, user, s["cidr"], "deleted" + (f" (was {s['name']})" if s["name"] else "") + (f", customer '{s['customer']}'" if s["customer"] else ""))
     return {"ok": True, "parent": s["parent"]}
 
@@ -363,26 +418,226 @@ def lookup(c, q, cust=True):
     return dict(kind="inside", results=out(inside[:1]))
 
 
+# ---------- customers, free blocks, health ----------
+
+CUST = ("contact", "phone", "email", "account", "notes")
+
+
+def customers(c):
+    """Every customer name -> its one record (empty until details are saved) and how many subnets it has."""
+    out = {r["name"]: {k: r[k] or "" for k in CUST} | dict(subnets=0) for r in c.execute("SELECT * FROM customers ORDER BY name")}
+    low = {k.lower(): k for k in out}
+    for n, k in c.execute("SELECT customer,COUNT(*) FROM subnets WHERE customer<>'' GROUP BY customer"):
+        if n.lower() not in low:
+            low[n.lower()] = n
+            out[n] = {x: "" for x in CUST} | dict(subnets=0)
+        out[low[n.lower()]]["subnets"] += k
+    return out
+
+
+def save_customer(c, b, user):
+    """Edit a customer's record; a new_name renames the record and every subnet of that customer."""
+    known = lambda s: [r[0] for r in c.execute("SELECT name FROM customers WHERE name=? UNION ALL SELECT customer FROM subnets WHERE customer=? COLLATE NOCASE", (s, s))]
+    name = " ".join(text(b, "name").split())
+    if not name or not known(name):
+        raise KeyError(name)
+    name = known(name)[0]                            # the spelling it is saved under
+    new = " ".join(text(b, "new_name").split()) or name
+    if any(k.lower() != name.lower() for k in known(new)):
+        raise ValueError(f"'{new}' already exists as another customer")
+    vals = {k: text(b, k) for k in CUST[:4]} | {"notes": str(b.get("notes") or "").strip()[:2000]}
+    check_email(vals["email"])
+    old = c.execute("SELECT * FROM customers WHERE name=?", (name,)).fetchone()
+    ch = ([f"renamed from '{name}'"] if new != name else []) + [f"{k} '{(old[k] if old else '') or ''}' -> '{v}'" for k, v in vals.items() if ((old[k] if old else '') or '') != v]
+    if new != name:
+        c.execute("UPDATE subnets SET customer=? WHERE customer=? COLLATE NOCASE", (new, name))
+        c.execute("DELETE FROM customers WHERE name=?", (name,))
+    c.execute("INSERT OR REPLACE INTO customers(name,contact,phone,email,account,notes,updated) VALUES(?,?,?,?,?,?,?)", (new, *vals.values(), time.time()))
+    log(c, user, f"customer:{new}", "; ".join(ch) or "saved, nothing changed")
+    return {"ok": True, "name": new}
+
+
+def allocate(c, b, user, cust=True):
+    """Give out one block of a size: the best fit = the smallest free space that is big enough (lowest address first)."""
+    prefix, v = int(b.get("prefix") or 0), int(b.get("version") or 4)
+    if v not in (4, 6) or not 0 < prefix <= (32 if v == 4 else 128):
+        raise ValueError(f"pick a size from /1 to /{32 if v == 4 else 128}")
+    A, wn = list_subnets(c), None
+    if b.get("within"):
+        w = next((s for s in A["subnets"] if s["id"] == int(b["within"])), None)
+        if not w:
+            raise KeyError(b["within"])
+        wn = ipaddress.ip_network(w["cidr"])
+    cands = [(ipaddress.ip_network(g["cidr"]), g) for g in A["gaps"] if not g["held"]] + \
+            [(ipaddress.ip_network(s["cidr"]), s) for s in A["subnets"] if s["state"] == "free"]     # never inside a block given to someone
+    cands = [(n, x) for n, x in cands if n.version == v and n.prefixlen <= prefix and (wn is None or n.version == wn.version and n.subnet_of(wn))]
+    if not cands:
+        raise ValueError(f"no free /{prefix} left" + (f" in {wn}" if wn else ""))
+    n, x = min(cands, key=lambda t: (-t[0].prefixlen, t[0].network_address))
+    if x.get("gap"):
+        cidr = str(next(n.subnets(new_prefix=prefix)))
+        sid = c.execute("INSERT INTO subnets(cidr,created) VALUES(?,?)", (cidr, time.time())).lastrowid
+        log(c, user, cidr, f"taken out of {next(s['cidr'] for s in A['subnets'] if s['id'] == x['parent'])}")
+    elif n.prefixlen == prefix:
+        sid, cidr = x["id"], x["cidr"]
+    else:
+        t = take(c, x["id"], prefix, user)
+        sid, cidr = t["id"], t["cidr"]
+    cur = c.execute("SELECT * FROM subnets WHERE id=?", (sid,)).fetchone()
+    update(c, sid, {k: cur[k] for k in FIELDS} | {k: b[k] for k in FIELDS if b.get(k)}, user, cust)   # keeps what a free subnet already had (name, gateway)
+    return {"id": sid, "cidr": cidr}
+
+
+HEALTH = {"no_contact": "Given to a customer with no contact details", "same_customer": "Customer names that look the same",
+          "hold_expired": "Holds that have run out", "long_reserved": "Reserved for over 90 days with no hold date",
+          "name_rule": "Names that break the naming rule", "active_nobody": "Active or inactive with no customer"}
+
+
+def health(c, cust=True):
+    """Things worth a look, grouped by kind: each has the subnets (at most 200 shown), `count` is the full number."""
+    rows, today, now, rx = tree(c), time.strftime("%Y-%m-%d"), time.time(), setting(c, "name_rule")
+    key = lambda s: re.sub(r"[\W_]+", "", s.lower())
+    spell = {}
+    for r in rows:
+        if r["customer"]:
+            spell.setdefault(key(r["customer"]), set()).add(r["customer"])
+    out = {k: [] for k in HEALTH}
+    for r in rows:
+        add = lambda k, d: out[k].append(dict(id=r["id"], cidr=r["cidr"], detail=d))
+        if r["customer"]:
+            if not (r["contact"] or r["phone"] or r["email"]):
+                add("no_contact", r["customer"])
+            if len(spell[key(r["customer"])]) > 1:
+                add("same_customer", " / ".join(sorted(spell[key(r["customer"])])))
+        if r["hold_until"] and r["hold_until"] < today:
+            add("hold_expired", f"hold ended {r['hold_until']}")
+        if r["status"] == "reserved" and not r["hold_until"] and (r["created"] or now) < now - 90 * 86400:
+            add("long_reserved", f"reserved for {int((now - r['created']) // 86400)} days")
+        if rx and r["name"] and not re.fullmatch(rx, r["name"]):
+            add("name_rule", f"'{r['name']}' breaks {rx}")
+        if r["status"] in ("active", "inactive") and not r["customer"]:
+            add("active_nobody", f"{STATUSES[r['status']]}, no customer")
+    res = [dict(kind=k, title=HEALTH[k], count=len(v), items=v[:200]) for k, v in out.items() if cust or k not in ("no_contact", "same_customer")]
+    for s in res:
+        for i in s["items"]:
+            i["detail"] = i["detail"] if cust else ""              # details can quote customers
+    return res
+
+
+# ---------- addresses, notes, ping check ----------
+
+def ip_of(b):
+    try:
+        return ipaddress.ip_address(text(b, "addr"))
+    except ValueError:
+        raise ValueError(f"'{text(b, 'addr')}' is not an IP address")
+
+
+def smallest(c, ip):
+    hits = [r for r in tree(c) if r["net"].version == ip.version and ip in r["net"]]
+    return max(hits, key=lambda r: r["net"].prefixlen)["cidr"] if hits else None
+
+
+def ip_list(c, cidr, cust=True):
+    n = net(cidr)
+    rows = sorted((dict(r) for r in c.execute("SELECT * FROM ips") if ipaddress.ip_address(r["addr"]) in n), key=lambda r: ipaddress.ip_address(r["addr"]))
+    return [r | ({} if cust else dict(label="", notes="")) for r in rows]
+
+
+def ip_save(c, b, user):
+    ip = ip_of(b)
+    where = smallest(c, ip)
+    if not where:
+        raise ValueError(f"{ip} is not inside any of your subnets")
+    st = text(b, "status").lower() or "used"
+    if st not in ("used", "reserved"):
+        raise ValueError("status must be used or reserved")
+    c.execute("INSERT OR REPLACE INTO ips VALUES(?,?,?,?,?,?)", (str(ip), text(b, "label"), st, text(b, "notes"), time.time(), user))
+    log(c, user, where, f"address {ip} saved as {st}")      # the label can name a customer, so it stays out of the log
+    return {"ok": True}
+
+
+def ip_delete(c, b, user):
+    ip = ip_of(b)
+    if not c.execute("DELETE FROM ips WHERE addr=?", (str(ip),)).rowcount:
+        raise KeyError(str(ip))
+    log(c, user, smallest(c, ip) or "addresses", f"address {ip} removed")
+    return {"ok": True}
+
+
+def notes_list(c, cidr):
+    return [dict(r) for r in c.execute("SELECT * FROM notes WHERE cidr=? ORDER BY ts DESC, id DESC LIMIT 500", (str(net(cidr)),))]
+
+
+def note_add(c, b, user):
+    cidr, t = str(net(b.get("cidr", ""))), str(b.get("text") or "").strip()
+    if not 1 <= len(t) <= 2000:
+        raise ValueError("a note is 1 to 2000 characters")
+    if not c.execute("SELECT 1 FROM subnets WHERE cidr=?", (cidr,)).fetchone():
+        raise ValueError(f"{cidr} is not one of your subnets")
+    cur = c.execute("INSERT INTO notes(cidr,ts,user,text) VALUES(?,?,?,?)", (cidr, time.time(), user, t))
+    log(c, user, cidr, "note added")
+    return {"id": cur.lastrowid}
+
+
+def note_delete(c, b, user, admin):
+    r = c.execute("SELECT cidr,user FROM notes WHERE id=?", (int(b.get("id") or 0),)).fetchone()
+    if not r:
+        raise KeyError(b.get("id"))
+    if r[1] != user and not admin:
+        raise PermissionError("you can only delete your own notes")
+    c.execute("DELETE FROM notes WHERE id=?", (int(b["id"]),))
+    log(c, user, r[0], "note deleted")
+    return {"ok": True}
+
+
+def real_ping(ip):
+    win = os.name == "nt"
+    cmd = ["ping", "-n", "1", "-w", "600", ip] if win else ["ping", "-c", "1", "-W", "1", ip]
+    try:
+        r = subprocess.run(cmd, capture_output=True, timeout=5, **({"creationflags": 0x08000000} if win else {}))     # no console window flashing
+    except Exception:
+        return False
+    return r.returncode == 0 and (not win or b"TTL=" in r.stdout.upper())      # Windows says "reply: host unreachable" with code 0
+
+
+PING = real_ping         # tests swap this for a fake
+
+
+def ping_subnet(c, sid):
+    """Ping every usable address of a small IPv4 subnet (64 at a time) and remember who answered."""
+    s = find(tree(c), sid)
+    n = s["net"]
+    if n.version != 4 or n.prefixlen < 22:
+        raise ValueError("the ping check works on IPv4 subnets of /22 (1,024 addresses) or smaller")
+    hosts = [str(h) for h in n.hosts()]
+    with concurrent.futures.ThreadPoolExecutor(64) as ex:
+        alive = [h for h, ok in zip(hosts, ex.map(PING, hosts)) if ok]
+    now = time.time()
+    c.execute("INSERT OR REPLACE INTO pings VALUES(?,?,?)", (s["cidr"], now, json.dumps(alive)))
+    return dict(ts=now, alive=alive, total=len(hosts))
+
+
 # ---------- spreadsheets ----------
 
 def export_csv(c, cust=True):
     f = io.StringIO()
     w = csv.writer(f, lineterminator="\n")
     w.writerow(["subnet", "level", "network id", "mask", "range", "ips", "name", "gateway", "customer", "contact", "phone", "email",
-                "allocated", "status", "notes"])
+                "allocated", "status", "notes", "site", "vlan", "service", "contract", "hold until"])
     for r in tree(c):
         k = calc(r["net"])
         w.writerow([r["cidr"], r["level"], k["network"], k.get("mask", "/" + str(k["prefix"])), f"{r['net'][0]} - {r['net'][-1]}", k["size"],
                     r["name"], r["gateway"], *(r[f] if cust else "" for f in ("customer", "contact", "phone", "email", "allocated")),
-                    STATUSES.get(r["status"], ""), r["descr"]])
+                    STATUSES.get(r["status"], ""), r["descr"], r["site"], r["vlan"], r["service"], r["contract"] if cust else "", r["hold_until"]])
     return f.getvalue().encode("utf-8-sig")       # BOM so Excel reads names right
 
 
-TEMPLATE = ("network id,mask,name,gateway,customer,contact,phone,email,allocated,status,notes\n"
-            "203.0.113.0,255.255.255.0,Main block,,,,,,,,\n"
-            "203.0.113.0,255.255.255.192,Sub-main A,203.0.113.1,,,,,,,\n"
-            "203.0.113.16,255.255.255.248,,,Acme Trading,Omar,+966 50 000 0000,noc@acme.example,2026-11-01,active,\n"
-            "203.0.113.24,255.255.255.248,,,,,,,,reserved,keep for the new tower\n")
+TEMPLATE = ("network id,mask,name,gateway,customer,contact,phone,email,allocated,status,notes,site,vlan,service,contract,hold until\n"
+            "203.0.113.0,255.255.255.0,Main block,,,,,,,,,,,,,\n"
+            "203.0.113.0,255.255.255.192,Sub-main A,203.0.113.1,,,,,,,,,,,,\n"
+            "203.0.113.16,255.255.255.248,,,Acme Trading,Omar,+966 50 000 0000,noc@acme.example,2026-11-01,active,,Riyadh POP,120,Fibre 100M,TKT-1042,\n"
+            "203.0.113.24,255.255.255.248,,,,,,,,reserved,keep for the new tower,,,,,2027-03-01\n")
 
 # spreadsheet headings people actually use -> our field
 ALIASES = {"cidr": ("subnet", "block", "cidr", "prefix", "subnet/mask", "range/prefix"),
@@ -394,7 +649,9 @@ ALIASES = {"cidr": ("subnet", "block", "cidr", "prefix", "subnet/mask", "range/p
            "phone": ("phone", "phone number", "mobile", "tel", "telephone", "contact number", "cell"),
            "email": ("email", "e-mail", "mail", "email address", "contact email"),
            "allocated": ("allocated", "allocation date", "date", "allocated on", "assigned on", "since"),
-           "status": ("status", "state", "use"), "descr": ("notes", "note", "descr", "description", "comment", "comments")}
+           "status": ("status", "state", "use"), "descr": ("notes", "note", "descr", "description", "comment", "comments"),
+           "site": ("site", "pop", "location"), "vlan": ("vlan", "vlan id"), "service": ("service", "service type", "product"),
+           "contract": ("contract", "contract no", "ticket", "order"), "hold_until": ("hold until", "hold_until", "reserved until", "expires")}
 LINE = re.compile(r"(\d+\.\d+\.\d+\.\d+)\s*(?:/\s*(\d{1,2})\b|\s+(\d+\.\d+\.\d+\.\d+))")   # "203.0.113.0 255.255.255.240 ..." or ".../28"
 
 
@@ -485,12 +742,33 @@ def route(c, method, p, q, b, user, perms):
             return divide(c, sid, int(b.get("prefix", 0)), user)
         if p[2:] == ["take"] and method == "POST":
             return take(c, sid, int(b.get("prefix", 0)), user)
+        if p[2:] == ["ping"] and method == "POST":
+            return ping_subnet(c, sid)
         if p[2:] == ["delete"] and method == "POST":
             return del_subnet(c, sid, user)
         if len(p) == 2:
             return detail(c, sid, cust) if method == "GET" else update(c, sid, b, user, cust)
     if p == ["lookup"]:
         return lookup(c, q.get("q", ""), cust)
+    if p == ["customers"]:
+        if not cust:
+            raise PermissionError("your account can't see customers")
+        return customers(c) if method == "GET" else save_customer(c, b, user)
+    if p == ["allocate"] and method == "POST":
+        return allocate(c, b, user, cust)
+    if p == ["health"]:
+        return health(c, cust)
+    if p == ["ips"]:
+        return ip_list(c, q.get("cidr", ""), cust) if method == "GET" else ip_save(c, b, user)
+    if p == ["ips", "delete"] and method == "POST":
+        return ip_delete(c, b, user)
+    if p[:1] == ["notes"]:
+        if not cust:
+            raise PermissionError("your account can't see notes")
+        if p == ["notes"]:
+            return notes_list(c, q.get("cidr", "")) if method == "GET" else note_add(c, b, user)
+        if p == ["notes", "delete"] and method == "POST":
+            return note_delete(c, b, user, "admin" in perms)      # server.py adds "admin" for admin accounts
     if p == ["join"] and method == "POST":
         return join(c, text(b, "cidr"), user)
     if p == ["import"] and method == "POST":
@@ -503,6 +781,7 @@ def route(c, method, p, q, b, user, perms):
             sql, args = sql + " WHERE target=?", [q["target"]]
         rows = [dict(r) for r in c.execute(sql + " ORDER BY ts DESC LIMIT ?", (*args, min(int(q.get("limit", 200)), 2000)))]
         if not cust:                                    # the log quotes client details: blank them for accounts that may not see clients
+            rows = [r for r in rows if not r["target"].startswith("customer:")]
             for r in rows:
                 r["msg"] = HIDE.sub(r"\1 (hidden)", r["msg"])
         return rows

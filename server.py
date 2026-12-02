@@ -7,12 +7,12 @@ This program is free software: you can redistribute it and/or modify it under th
 as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
 It is distributed WITHOUT ANY WARRANTY; see the LICENSE file for details.  SPDX-License-Identifier: GPL-3.0-or-later
 """
-import ipaddress, json, os, re, secrets, socket, sqlite3, ssl, sys, threading, time, hashlib
+import glob, ipaddress, json, os, re, secrets, socket, sqlite3, ssl, sys, threading, time, hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 import cidrella
 
-VERSION = "2026.12.02.01"     # bump on every release; a newer exe replaces an older running copy
+VERSION = "2026.12.02.02"     # bump on every release; a newer exe replaces an older running copy
 APP = "CIDRella"
 FROZEN = getattr(sys, "frozen", False)
 HERE = os.path.dirname(sys.executable) if FROZEN else os.path.dirname(os.path.abspath(__file__))   # database lives here
@@ -24,7 +24,8 @@ TLS = False          # set by serve()
 QUIT_KEY_FILE = os.path.join(HERE, ".cidrella-key")      # local secret: only a copy started from this folder may stop this one
 MIN_PW = 8
 SESSION_DAYS = 7
-DEFAULTS = dict(listen="network", https="1", ca_asked="", org="")    # org: your network's name or AS number, shown in the header
+DEFAULTS = dict(listen="network", https="1", ca_asked="", org="",    # org: your network's name or AS number, shown in the header
+                backup_auto="1", backup_dir="", backup_keep="14", backup_last="", warn_pct="10")   # backup_dir "" = the backups folder next to the database
 # what an admin can let each viewer see or do (admins can do everything); every account can see the subnets themselves
 PERMS = {"customers": "See customer names and dates", "history": "See the change history", "edit": "Add, divide and assign subnets"}
 VIEWER_DEFAULT = ("customers", "history")
@@ -42,17 +43,19 @@ def init():
         c.executescript("""
         CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
         CREATE TABLE IF NOT EXISTS users(name TEXT PRIMARY KEY, salt TEXT, hash TEXT, role TEXT DEFAULT 'viewer', created REAL, perms TEXT);
-        CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user TEXT, created REAL);""")
+        CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user TEXT, created REAL);
+        CREATE TABLE IF NOT EXISTS tokens(hash TEXT PRIMARY KEY, name TEXT, created REAL, last_used REAL);""")
         cidrella.init(c)
 
 
 BACKUPS = os.path.join(HERE, "backups")
 
 
-def snapshot(why):
+def snapshot(why, folder=None):
     """A dated copy of the whole database in backups/ (taken before anything that wipes or replaces it)."""
-    os.makedirs(BACKUPS, exist_ok=True)
-    stem, k = os.path.join(BACKUPS, f"cidrella-{time.strftime('%Y-%m-%d-%H%M%S')}-{why}"), 1
+    folder = folder or BACKUPS
+    os.makedirs(folder, exist_ok=True)
+    stem, k = os.path.join(folder, f"cidrella-{time.strftime('%Y-%m-%d-%H%M%S')}-{why}"), 1
     path = stem + ".db"
     while os.path.exists(path):                      # two in the same second must not overwrite each other
         k += 1
@@ -64,6 +67,33 @@ def snapshot(why):
         dst.close()
         src.close()
     return path
+
+
+def auto_backup():
+    """Once a day: a copy in the backup folder, then the oldest automatic ones beyond backup_keep are deleted. Returns the new file, or None."""
+    if setting("backup_auto") != "1" or time.time() - float(setting("backup_last") or 0) < 86400:
+        return None
+    folder = setting("backup_dir") or BACKUPS
+    path = snapshot("auto", folder)
+    with db() as c:
+        c.execute("INSERT OR REPLACE INTO settings VALUES('backup_last',?)", (str(time.time()),))
+    stamp = lambda p: re.search(r"-(\d{4}-\d\d-\d\d-\d{6})-auto(?:-(\d+))?\.db$", p)       # oldest first: the date, then the same-second counter
+    olds = sorted((p for p in glob.glob(os.path.join(glob.escape(folder), "*-auto*.db")) if stamp(p)), key=lambda p: (stamp(p)[1], int(stamp(p)[2] or 1)))
+    for p in olds[:max(0, len(olds) - max(1, int(setting("backup_keep") or 14)))]:
+        try:
+            os.remove(p)
+        except OSError:
+            pass
+    return path
+
+
+def backup_loop():
+    while True:
+        try:
+            auto_backup()
+        except Exception as e:                       # a full disk or a missing folder must not kill the thread
+            print("automatic backup failed:", e)
+        time.sleep(1800)
 
 
 def restore_db(data, user):
@@ -349,6 +379,15 @@ class H(BaseHTTPRequestHandler):
         """(user, role): the signed-in account, or ('anyone', admin on this PC / viewer elsewhere) before any account exists."""
         if self._who is None:
             r = None
+            bearer = self.headers.get("Authorization", "")
+            if bearer.startswith("Bearer "):                  # a read-only API token: acts as api:<name>, never a login
+                h = hashlib.sha256(bearer[7:].strip().encode()).hexdigest()
+                with db() as c:
+                    t = c.execute("SELECT name FROM tokens WHERE hash=?", (h,)).fetchone()
+                    if t:
+                        c.execute("UPDATE tokens SET last_used=? WHERE hash=?", (time.time(), h))
+                self._who = (f"api:{t[0]}", "viewer") if t else (None, None)
+                return self._who
             if not auth_required():
                 r = ("anyone", "admin") if self.loopback() else ("anyone", "viewer")
             elif self.token():
@@ -363,6 +402,8 @@ class H(BaseHTTPRequestHandler):
         user, role = self.who()
         if role == "admin":
             return set(PERMS)
+        if user and user.startswith("api:"):          # user names can't contain ":", so no account can pose as a token
+            return {"customers", "history"}
         if role != "viewer" or user == "anyone":
             return set()
         with db() as c:
@@ -404,11 +445,23 @@ class H(BaseHTTPRequestHandler):
         if self.headers.get("Sec-Fetch-Site") == "cross-site":
             return self.send({"error": "cross-site request refused"}, 403)
         user, role = self.who()
+        if user.startswith("api:") and not (u.path.startswith("/api/c/") or u.path == "/api/export.csv"):
+            return self.send({"error": "API tokens can only read /api/c/... and /api/export.csv"}, 403)
         if u.path == "/api/me":
             with db() as c:
                 pending = c.execute("SELECT COUNT(*) FROM users WHERE role='pending'").fetchone()[0] if role == "admin" else 0
             return self.send(dict(user=user, role=role, perms=sorted(self.perms()), perm_names=PERMS, version=VERSION,
-                                  auth=auth_required(), pending=pending, statuses=cidrella.STATUSES, tls=TLS, frozen=FROZEN, org=setting("org")))
+                                  auth=auth_required(), pending=pending, statuses=cidrella.STATUSES, tls=TLS, frozen=FROZEN, org=setting("org"),
+                                  backup_last=float(setting("backup_last") or 0), warn_pct=int(setting("warn_pct") or 10)))
+        if u.path in ("/api/settings", "/api/tokens"):
+            if role != "admin":
+                return self.send({"error": "admins only"}, 403)
+            if u.path == "/api/settings":
+                return self.send(dict(org=setting("org"), backup_auto=setting("backup_auto"), backup_dir=setting("backup_dir") or BACKUPS,
+                                      backup_keep=int(setting("backup_keep") or 14), warn_pct=int(setting("warn_pct") or 10)))
+            with db() as c:                             # never the token or its hash: only the first 8 characters to tell them apart
+                return self.send([dict(id=r["hash"][:8], name=r["name"], created=r["created"], last_used=r["last_used"])
+                                  for r in c.execute("SELECT * FROM tokens ORDER BY created")])
         if u.path == "/api/users":
             if role != "admin":
                 return self.send({"error": "admins only"}, 403)
@@ -436,7 +489,7 @@ class H(BaseHTTPRequestHandler):
             if parts == ["rules"] and method == "POST" and self.who()[1] != "admin":
                 raise PermissionError("only an admin can change the naming rule")
             with db() as c:
-                out = cidrella.route(c, method, parts, q, body, self.who()[0], self.perms())
+                out = cidrella.route(c, method, parts, q, body, self.who()[0], self.perms() | ({"admin"} if self.who()[1] == "admin" else set()))
         except PermissionError as e:
             return self.send({"error": str(e)}, 403)
         except KeyError:
@@ -450,6 +503,9 @@ class H(BaseHTTPRequestHandler):
         if not host_allowed(self.headers.get("Host")):
             self.close_connection = True
             return self.send({"error": "wrong host name"}, 421)
+        if self.headers.get("Authorization", "").startswith("Bearer "):      # API tokens only read
+            self.close_connection = True
+            return self.send({"error": "API tokens are read-only"}, 403)
         try:
             n = int(self.headers.get("Content-Length", 0))
         except ValueError:
@@ -575,7 +631,7 @@ class H(BaseHTTPRequestHandler):
                 if str(body.get("confirm", "")).strip().upper() != "START FRESH":
                     return self.send({"error": "type START FRESH to confirm"}, 400)
                 path = snapshot("before-start-fresh")
-                for t in ("subnets", "history", "settings"):
+                for t in ("subnets", "history", "settings", "customers", "ips", "notes", "pings", "tokens"):
                     c.execute(f"DELETE FROM {t}")
                 if body.get("keep_users"):
                     cidrella.log(c, user, "settings", f"started fresh (user accounts kept; the old data was saved as {os.path.basename(path)})")
@@ -583,10 +639,50 @@ class H(BaseHTTPRequestHandler):
                     c.execute("DELETE FROM users")
                     c.execute("DELETE FROM sessions")
                 return self.send({"ok": True, "backup": os.path.basename(path)})
-            if u.path == "/api/settings":           # the organisation name in the header
-                org = str(body.get("org", "")).strip()[:40]
-                c.execute("INSERT OR REPLACE INTO settings VALUES('org',?)", (org,))
-                cidrella.log(c, user, "settings", f"organisation name set to '{org}'")
+            if u.path == "/api/settings":           # only the keys sent are changed
+                new = {}
+                try:
+                    if "org" in body:
+                        new["org"] = str(body["org"]).strip()[:40]
+                    if "backup_auto" in body:
+                        new["backup_auto"] = "1" if body["backup_auto"] in (True, 1, "1") else "0"
+                    for k, lo, hi in (("backup_keep", 1, 365), ("warn_pct", 1, 90)):
+                        if k in body:
+                            if not lo <= int(str(body[k]).strip()) <= hi:
+                                raise ValueError
+                            new[k] = str(int(str(body[k]).strip()))
+                except ValueError:
+                    return self.send({"error": "backup copies to keep: 1 to 365; low-space warning: 1 to 90 percent"}, 400)
+                if "backup_dir" in body:
+                    d = str(body["backup_dir"]).strip()
+                    if d:                                # the folder must exist (or be creatable) and take a file
+                        try:
+                            os.makedirs(d, exist_ok=True)
+                            probe = os.path.join(d, f".write-test-{secrets.token_hex(3)}")
+                            open(probe, "w").close()
+                            os.remove(probe)
+                        except OSError as e:
+                            return self.send({"error": f"can't save backups in that folder ({e.strerror or e})"}, 400)
+                    new["backup_dir"] = d
+                for k, v in new.items():
+                    c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (k, v))
+                    cidrella.log(c, user, "settings", f"organisation name set to '{v}'" if k == "org" else f"{k} set to '{v}'")
+                return self.send({"ok": True})
+            if u.path == "/api/tokens":             # read-only API token: shown once, only its hash is kept
+                name = str(body.get("name", "")).strip()[:40]
+                if not name:
+                    return self.send({"error": "give the token a name, like Grafana or billing"}, 400)
+                tok = secrets.token_urlsafe(32)
+                h = hashlib.sha256(tok.encode()).hexdigest()
+                c.execute("INSERT INTO tokens VALUES(?,?,?,NULL)", (h, name, time.time()))
+                cidrella.log(c, user, "accounts", f"API token '{name}' created")
+                return self.send({"ok": True, "token": tok, "id": h[:8], "name": name})
+            if u.path == "/api/tokens/delete":
+                row = c.execute("SELECT hash,name FROM tokens WHERE substr(hash,1,8)=?", (str(body.get("id", "")),)).fetchone()
+                if not row:
+                    return self.send({"error": "not found"}, 404)
+                c.execute("DELETE FROM tokens WHERE hash=?", (row["hash"],))
+                cidrella.log(c, user, "accounts", f"API token '{row['name']}' deleted")
                 return self.send({"ok": True})
             if u.path == "/api/users":              # create, approve, reset password, change role or tick boxes
                 name = str(body.get("name", "")).strip()
@@ -703,6 +799,7 @@ def serve(port=8820):
                 raise
             time.sleep(0.5)
     srv.ctx = ctx
+    threading.Thread(target=backup_loop, daemon=True).start()
     print(f"CIDRella on {'https' if TLS else 'http'}://{bind}:{port}")
     srv.serve_forever()
 
