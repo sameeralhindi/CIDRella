@@ -6,15 +6,32 @@ CIDRella is a small subnet planner (IPAM) for ISPs, campuses and data centres. I
 
 - **Main → sub-main → smaller subnets.** Add a big block, divide it, divide again. Every subnet lands in the right place on its own.
 - **Gateways** on sub-main subnets, shown on everything inside them.
-- **Customers:** name, allocation date and status (active, inactive, reserved, admin use) on any subnet.
+- **Customers:** name, contact, phone, email, allocation date and status (active, inactive, reserved, admin use) on any subnet. Each customer gets a page with all of their subnets.
 - **Network ID lookup:** type the first IP of a subnet (or any IP inside it, or part of a customer name) to see who has it.
 - **Used / free view** with counts, filters and the space not divided out yet.
-- **Diagram** of the whole plan, a **calculator**, a **history** of every change and an optional **naming rule**.
+- A **planner** table to divide and join blocks visually, a **subnet calculator**, a **history** of every change and an optional **naming rule**.
 - **Import** from Excel / CSV, or paste plain notes like `203.0.113.16 255.255.255.248`. **Export** to CSV.
 - **Accounts:** sign-in, access requests an admin approves, and tick boxes for what each user may see or do.
 - **HTTPS** out of the box through a small certificate authority made on the server PC.
 - **Updates from the browser:** an admin uploads a new exe and CIDRella restarts itself with all data kept.
-- IPv4 and IPv6.
+- **Backups** you download from the app, **restore**, or **start fresh** for a new team.
+- Right-click menus everywhere, light and dark mode. IPv4 and IPv6.
+
+**Download:** get `CIDRella.exe` from the [latest release](https://github.com/sameeralhindi/cidrella/releases/latest) and run it. No install needed.
+
+## Screenshots
+
+*All names and addresses below are made-up demo data.*
+
+![Home page: every main block with how much of it is given out](docs/screenshots/home.png)
+
+![Inside a /24: usage strip and the planner table for dividing, joining and giving pieces to customers](docs/screenshots/subnet-planner.png)
+
+| Right-click anything | Pick a customer |
+|---|---|
+| ![Right-click menu with the Divide all into submenu](docs/screenshots/right-click-menu.png) | ![Customer picker filtering as you type](docs/screenshots/customer-picker.png) |
+| **Subnet calculator** | **Dark mode** |
+| ![Subnet calculator dividing a /24](docs/screenshots/calculator.png) | ![Home page in dark mode](docs/screenshots/home-dark.png) |
 
 ## Run it
 
