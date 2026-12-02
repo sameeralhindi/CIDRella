@@ -130,6 +130,8 @@ Release builds are made from this repository by GitHub Actions (`.github/workflo
 
 Created by Sameer Alhindi.
 
+**Contributors:** Mohammad Wahaj
+
 ## Terms
 
 See [TERMS.txt](TERMS.txt) (also shown at `/terms` in the app).
