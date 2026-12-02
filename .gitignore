@@ -1,0 +1,12 @@
+# data and secrets made at runtime: never publish these
+cidrella.db*
+cidrella*.crt
+cidrella*.key
+.cidrella-key
+# build output
+build/
+dist/
+*.spec
+*.exe
+__pycache__/
+backups/

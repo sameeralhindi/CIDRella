@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CIDRella</title>
+<link rel="icon" href="/favicon.ico">
+<style>
+:root{--bg:#f6f4fb;--pane:#fff;--line:#e4dff0;--line2:#f0edf7;--fg:#1d1830;--mute:#6f6888;--acc:#7c3aed;--acc2:#db2777;--accs:#efe8fe;--sel:#e9e0fd;--good:#15a34a;--bad:#dc2f2f;--warn:#d97706;--blue:#2563eb;--split:#8b8fa8;
+ --free:#ecf8f0;--freeb:#9fd3ae;--field:#fff;--inb:#cfc8e2;--btn:#fff;--btnh:#f3eefe;--shadow:0 1px 2px #1d18300d,0 4px 14px #1d18300f;--mono:"Cascadia Code","Cascadia Mono",Consolas,ui-monospace,monospace;--on:#fff}
+:root[data-theme=dark]{--bg:#0f0c18;--pane:#191426;--line:#2c2442;--line2:#221b33;--fg:#ece8f6;--mute:#9d95b8;--acc:#a78bfa;--acc2:#f472b6;--accs:#2a2045;--sel:#33265a;--good:#34d399;--bad:#ff6b6b;--warn:#fbbf24;--blue:#60a5fa;--split:#7c8098;
+ --free:#112419;--freeb:#2f6544;--field:#120f1c;--inb:#3a3156;--btn:#211a33;--btnh:#2a2142;--shadow:0 1px 2px #0006,0 4px 14px #0005;--on:#120f1c}
+input[type=date]{color-scheme:light}:root[data-theme=dark] input[type=date]{color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14.5px/1.5 "Bahnschrift","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;letter-spacing:.01em;min-height:100vh;display:flex;flex-direction:column}
+a{color:var(--acc)}.mono{font-family:var(--mono)}.mute{color:var(--mute)}.small{font-size:12.5px}
+input,select,button,textarea{font:inherit;color:var(--fg);background:var(--field);border:1px solid var(--inb);border-radius:8px;padding:6px 10px}
+button{cursor:pointer;background:var(--btn)}button:hover{background:var(--btnh)}button.pri{background:var(--acc);border-color:var(--acc);color:var(--on)}button.pri:hover{filter:brightness(1.08)}button.del{color:var(--bad)}
+button:disabled{opacity:.45;cursor:default}input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:-1px}
+/* top bar */
+.top{display:flex;align-items:center;gap:14px;padding:10px 20px;background:linear-gradient(90deg,var(--acc),var(--acc2));color:#fff;position:sticky;top:0;z-index:5}
+.brand{display:flex;align-items:center;gap:10px;cursor:pointer}.brand img{width:36px;height:36px;border-radius:9px;box-shadow:0 0 0 2px #fff4}
+.brand b{font-size:15px;letter-spacing:.12em;display:block}.brand span{font-size:11px;opacity:.85}
+.ver{font-size:11px;opacity:.85;font-family:var(--mono);white-space:nowrap}.org{background:#fff3;border-radius:6px;padding:1px 8px;font-weight:600;font-size:12px}
+.search{flex:1;display:flex;justify-content:center}.search input{width:min(520px,100%);border:0;border-radius:22px;padding:9px 18px;background:#fff;color:#1d1830;box-shadow:0 2px 10px #0002}
+.round{background:#fff2;border:0;color:#fff;border-radius:20px;padding:7px 12px;white-space:nowrap}.round:hover{background:#fff3}
+/* tool row */
+.bar{display:flex;align-items:center;gap:8px;padding:12px 20px 0;flex-wrap:wrap;max-width:1400px;width:100%;margin:0 auto}
+.chips{display:flex;background:var(--pane);border:1px solid var(--line);border-radius:22px;padding:3px;box-shadow:var(--shadow)}
+.chips button{border:0;border-radius:18px;background:none;padding:5px 16px;color:var(--mute)}.chips button.on{background:var(--acc);color:var(--on)}
+.sp{flex:1}
+main{flex:1;padding:14px 20px 20px;max-width:1400px;width:100%;margin:0 auto}
+.crumbs{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:13px;margin-bottom:10px}.crumbs a{text-decoration:none;padding:2px 8px;border-radius:12px;background:var(--pane);border:1px solid var(--line)}.crumbs a:hover{border-color:var(--acc)}
+.card{background:var(--pane);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:14px;box-shadow:var(--shadow)}
+h2{margin:0 0 4px;font-size:18px}h3{margin:0 0 10px;font-size:12px;letter-spacing:.06em;color:var(--mute);font-weight:600}
+.big{font-size:26px;font-weight:700;letter-spacing:-.01em;overflow-wrap:anywhere}.crumbs,dialog h2{overflow-wrap:anywhere}.say{font-size:15px;margin:4px 0 0}
+.lvl{display:inline-block;background:var(--accs);color:var(--acc);border-radius:6px;padding:0 8px;font-size:11.5px;font-weight:600}
+.pill{display:inline-block;border-radius:10px;padding:0 9px;font-size:11.5px;font-weight:600;color:var(--on);white-space:nowrap;vertical-align:1px}
+.facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-top:14px}.facts div{background:var(--line2);border-radius:10px;padding:8px 11px;overflow-wrap:anywhere}.facts span{display:block;color:var(--mute);font-size:11.5px}
+.form{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px 14px}.form label{font-size:12.5px;color:var(--mute);display:block;margin-bottom:2px}.form input,.form select{width:100%}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:14px}.stat div{background:var(--pane);border:1px solid var(--line);border-radius:14px;padding:12px 16px;box-shadow:var(--shadow)}.stat b{font-size:26px;display:block;line-height:1.2}.stat span{font-size:12.5px;color:var(--mute)}
+.help{background:var(--accs);border-radius:10px;padding:10px 14px;margin:0 0 14px}
+/* tiles: subnets as folders */
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.tile{position:relative;background:var(--pane);border:1px solid var(--line);border-radius:14px;padding:12px 14px 12px 18px;cursor:pointer;box-shadow:var(--shadow);transition:transform .08s,border-color .08s;overflow:hidden}
+.tile:hover{border-color:var(--acc);transform:translateY(-1px)}.tile::before{content:'';position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--c,var(--good))}
+.tile .net{font-family:var(--mono);font-size:16px;font-weight:600;overflow-wrap:anywhere}.tile .net span{color:var(--mute);font-weight:400}
+.tile .who{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:21px}.tile .sub{font-size:12.5px;color:var(--mute)}
+.tile .meter{height:6px;background:var(--line2);border-radius:3px;overflow:hidden;margin-top:8px}.tile .meter i{display:block;height:100%;background:var(--split)}
+.tile .in{float:right;margin-left:8px;line-height:24px;color:var(--mute);font-size:12px}
+.tile.gap{background:var(--free);border:2px dashed var(--freeb);box-shadow:none}.tile.gap::before,.tile.add::before{display:none}
+.tile.add{display:flex;align-items:center;justify-content:center;border:2px dashed var(--inb);box-shadow:none;color:var(--mute);min-height:110px;font-weight:600}
+.strip{position:relative;height:16px;background:var(--free);border-radius:8px;overflow:hidden;margin-top:14px}
+.strip div{position:absolute;top:0;bottom:0;border-right:2px solid var(--pane);cursor:pointer;min-width:2px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mute);margin-top:6px}.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.plan td{vertical-align:middle;padding:5px 8px}.plan tr.busy td:first-child{border-left:3px solid var(--acc)}
+.plan td.lf,.plan td.jn{text-align:center;font-size:12px;font-weight:600;color:var(--fg);border:1px solid var(--pane);min-width:38px;padding:4px 6px;user-select:none}
+.plan td[data-pdiv],.plan td[data-join]{cursor:pointer}.plan td[data-pdiv]:hover,.plan td[data-join]:hover{outline:2px solid var(--acc);outline-offset:-2px}
+button.sm{padding:2px 9px;font-size:12.5px;border-radius:6px}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse}td,th{padding:7px 8px;border-bottom:1px solid var(--line2);text-align:left;vertical-align:top}th{color:var(--mute);font-weight:600;font-size:12px;white-space:nowrap}
+tr[data-id],tr[data-gap]{cursor:pointer}tr[data-id]:hover td,tr[data-gap]:hover td{background:var(--btnh)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.seg button{border:0;border-radius:0;padding:4px 12px;background:var(--pane);color:var(--mute)}.seg button.on{background:var(--accs);color:var(--acc);font-weight:600}
+/* right-click menu */
+.cm{position:fixed;z-index:20;min-width:220px;background:var(--pane);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px #0004;padding:5px}
+.cm{max-height:calc(100vh - 8px);max-width:min(380px,calc(100vw - 8px));overflow-y:auto;overscroll-behavior:contain}.cm .it>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}.cm .it>span:last-child{flex:none}.cm .it{padding:6px 12px;border-radius:6px;cursor:default;display:flex;justify-content:space-between;gap:24px;white-space:nowrap}.cm .it:hover,.cm .it.open{background:var(--sel)}.cm .it.dis{color:var(--mute);pointer-events:none}
+.cm .it span:last-child{color:var(--mute);font-size:11px}.cm hr{border:0;border-top:1px solid var(--line2);margin:4px 2px}.cm b{display:block;overflow-wrap:anywhere;padding:4px 12px;color:var(--mute);font-weight:600;font-size:11.5px}
+dialog{background:var(--pane);color:var(--fg);border:1px solid var(--line);border-radius:14px;min-width:min(460px,94vw);max-width:min(900px,96vw);max-height:90vh;padding:20px}dialog::backdrop{background:#0007}
+dialog label{display:block;font-size:12.5px;color:var(--mute);margin:10px 0 3px}dialog input:not([type=checkbox]),dialog select{width:100%}
+.perms label{display:inline-flex;align-items:center;gap:4px;margin:0 12px 0 0;font-size:12.5px;white-space:nowrap;color:var(--fg)}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);color:var(--on);padding:10px 16px;border-radius:10px;display:none;width:max-content;max-width:min(480px,calc(100vw - 32px));overflow-wrap:anywhere;z-index:30;box-shadow:var(--shadow)}
+.nav{display:flex;gap:4px}.nav button{padding:5px 10px}#cust{width:230px;border-radius:22px;padding:6px 14px;background:var(--pane);border-color:var(--line);box-shadow:var(--shadow)}#cust:focus{border-color:var(--acc);outline:none}
+.dd{position:fixed;z-index:40;background:var(--pane);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px #0004;padding:5px;max-height:min(340px,60vh);max-width:calc(100vw - 8px);overflow:auto;overscroll-behavior:contain}
+.dd div{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:7px 12px;border-radius:8px;cursor:pointer;white-space:nowrap}.dd div.on,.dd div:hover{background:var(--sel)}
+.dd .n{display:inline-flex;align-items:center;gap:9px;min-width:0}.dd .n>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}.dd .k{flex:none}.dd .av{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;color:var(--on);font-size:11px;font-weight:700;background:linear-gradient(135deg,var(--acc),var(--acc2))}
+.dd .k{color:var(--mute);font-size:11.5px;background:var(--accs);border-radius:10px;padding:1px 8px}.dd mark{background:none;color:var(--acc);font-weight:700}
+.dd .none{color:var(--mute);cursor:default;font-size:12.5px;white-space:normal}.dd .none:hover{background:none}.dd .hd{color:var(--mute);font-size:11px;font-weight:600;cursor:default;padding:4px 12px}.dd .hd:hover{background:none}a.cl{color:inherit;text-decoration:none;border-bottom:1px dashed var(--mute)}a.cl:hover{color:var(--acc)}
+footer{font-size:11.5px;color:var(--mute);text-align:center;padding:10px}
+#b_tools{margin-left:auto}
+@media(max-width:900px){.top{flex-wrap:wrap}.search{order:3;flex-basis:100%}}
+@media(max-width:760px){.top{padding:10px 14px}.brand span{display:none}.bar,main{padding-left:14px;padding-right:14px}.big{font-size:21px}}
+</style></head><body>
+<header class="top">
+ <div class="brand" id="home" title="Back to the start"><img src="/logo.png" alt=""><div><b>CIDRELLA</b><span>every block finds its perfect fit</span></div></div><span class="org" id="org" hidden></span><span class="ver" id="vtag" title="CIDRella version"></span>
+ <div class="search"><input id="q" placeholder="🔍  Find a network ID or customer…" title="Type to search. Press Enter on a network ID to open it."></div>
+ <button class="round" id="b_theme" title="Light / dark">🌙</button><button class="round" id="b_me"></button>
+</header>
+<div class="bar">
+ <span class="nav"><button id="b_back" title="Back (Alt+Left)">◀</button><button id="b_fwd" title="Forward (Alt+Right)">▶</button><button id="b_ref" title="Refresh: load the latest from the server">⟳</button><button id="b_homeb" title="Home: all subnets">🏠 Home</button></span>
+ <div class="chips"><button class="on" data-f="all">All</button><button data-f="used">Given out</button><button data-f="free">Free</button></div>
+ <input id="cust" placeholder="👥 Pick a customer…" title="Type or pick a customer to see all of their subnets" hidden>
+ <button id="b_tools">Tools ▾</button><button class="pri p-edit" id="b_add">＋ Add subnet</button>
+</div>
+<main id="view"></main>
+<footer>CIDRella <span id="ver"></span> · created by Sameer Alhindi &amp; Mohammad Wahaj · free software under the <a href="/license" target="_blank" rel="noopener">GNU GPL v3 or later</a> · <a href="/terms" target="_blank" rel="noopener">Terms</a> · no warranty · tip: right-click anything</footer>
+<dialog id="dlg"><form method="dialog" id="dlgf"></form></dialog>
+<div id="toast" role="alert"></div>
+<script>
+const VW=()=>document.documentElement.clientWidth, VH=()=>document.documentElement.clientHeight;   // innerWidth counts the scrollbar
+const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function setTheme(t){document.documentElement.dataset.theme=t;try{localStorage.setItem('theme',t)}catch(e){}$('#b_theme').textContent=t==='dark'?'☀️':'🌙'}
+try{setTheme(localStorage.getItem('theme')||'light')}catch(e){setTheme('light')}
+let ME={}, ALL={subnets:[],gaps:[]}, by={}, cur=null, D=null, filt='all', mode='tiles';
+async function api(u,b){const r=await fetch(u,b===undefined?{cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+  if(r.status===401){location.reload();throw new Error('signed out')}const j=await r.json().catch(()=>({error:r.statusText}));if(!r.ok)throw new Error(j.error||r.status);return j}
+const req=(u,b)=>api('/api/c/'+u,b);
+function toast(m,ok){const t=$('#toast'), d=$('#dlg');(d.open?d:document.body).appendChild(t);   // inside an open dialog, or it hides behind it
+  t.textContent=m.message||m;t.style.background=ok?'var(--good)':'var(--bad)';t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',4500)}
+const run=f=>async(...a)=>{try{return await f(...a)}catch(e){toast(e)}};
+let busy=false;   // one change at a time: a double click on Take one piece used to make two pieces
+const once=f=>run(async(...a)=>{if(busy)return;busy=true;try{return await f(...a)}finally{busy=false}});
+const num=x=>{const s=String(x);return s.length>15?'about 2^'+Math.round(Math.log2(Number(s))):Number(s).toLocaleString()};
+const can=p=>(ME.perms||[]).includes(p), ED=()=>can('edit');
+const ST={active:['Active','var(--acc)'],inactive:['Inactive','var(--mute)'],reserved:['Reserved','var(--warn)'],admin:['Admin use','var(--blue)']};
+const isUsed=s=>s.assigned||s.state=='used';
+const pill=s=>s&&ST[s]?`<span class="pill" style="background:${ST[s][1]}">${ST[s][0]}</span>`:'<span class="pill" style="background:var(--good)">Free</span>';
+const color=s=>s.gap||s.state=='free'?'var(--good)':s.state=='split'?'var(--split)':ST[s.status]?ST[s.status][1]:'var(--acc)';
+const ips=s=>`${s.version==4?esc(s.span)+' · ':''}${num(s.size)} IP${s.size=='1'?'':'s'}`;
+const maskOf=s=>s.version==4?`${esc(s.mask)} <span class="mute">(/${s.prefix})</span>`:'/'+s.prefix;
+const ipKey=s=>s.version==4?s.network.split('.').reduce((a,x)=>a*256+ +x,0):0;
+const ipBig=s=>{if(s.version==4)return BigInt(ipKey(s));const [a,b]=s.network.split('::'), A=a?a.split(':'):[], B=b?b.split(':'):[];   // IPv6 as one number, so 2001:db8:: sorts before 2001:db8:1::
+  return [...A,...(b===undefined?[]:Array(8-A.length-B.length).fill('0')),...B].reduce((x,h)=>x*65536n+BigInt(parseInt(h||'0',16)),0n)};
+const order=(a,b)=>{if(a.version!==b.version)return a.version-b.version;const x=ipBig(a),y=ipBig(b);return x<y?-1:x>y?1:a.prefix-b.prefix};
+const today=()=>new Date().toISOString().slice(0,10);
+const copy=t=>navigator.clipboard.writeText(t).then(()=>toast('Copied '+t,1),()=>prompt('Copy this:',t));
+const inMode=()=>{try{return localStorage.getItem('inside')||'plan'}catch(e){return 'plan'}};   // inside a subnet: Planner table or Tiles
+const kidsOf=id=>[...ALL.subnets.filter(s=>s.parent===id),...ALL.gaps.filter(g=>g.parent===id)].sort(order);
+
+// ---------- dialogs ----------
+function ask(title,fields,note){return new Promise(res=>{const f=$('#dlgf');
+  f.innerHTML=`<h2>${esc(title)}</h2>${note?`<p class="mute small">${note}</p>`:''}`+fields.map(x=>`<label for="d-${x.k}">${esc(x.label)}</label>`+(x.options?`<select id="d-${x.k}">${x.options.map(o=>`<option value="${esc(o[0])}" ${o[0]==x.value?'selected':''}>${esc(o[1])}</option>`).join('')}</select>`
+   :x.area?`<textarea id="d-${x.k}" rows="5" class="mono" style="width:100%" placeholder="${esc(x.ph||'')}">${esc(x.value)}</textarea>`:`<input id="d-${x.k}" type="${x.type||'text'}" value="${esc(x.value)}" placeholder="${esc(x.ph||'')}" class="${x.mono?'mono':''}">`)).join('')+
+  `<div class="row" style="margin-top:16px;justify-content:flex-end"><button value="cancel" formnovalidate>Cancel</button><button class="pri" value="ok">Save</button></div>`;
+  const d=$('#dlg'), vals=()=>Object.fromEntries(fields.map(x=>[x.k,$('#d-'+x.k).value]));let done=false;const fin=v=>{if(!done){done=true;res(v)}};
+  // answer on Save itself: some browsers never send the dialog's close event, which used to leave the form unsaved
+  f.onsubmit=e=>fin(e.submitter&&e.submitter.value=='ok'?vals():null);d.oncancel=()=>fin(null);
+  f.onkeydown=e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();fin(vals());d.close('ok')}};   // Enter = Save (it used to hit Cancel, the first button)
+  d.onclose=()=>fin(d.returnValue=='ok'?vals():null);
+  fields.forEach(x=>{if(x.pick)pick($('#d-'+x.k))});d.returnValue='';d.showModal();f.querySelector('input,select,textarea')?.focus()})}
+function panel(title,html){const f=$('#dlgf');f.onsubmit=null;
+  f.onkeydown=e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();(e.target.closest('.row')||f).querySelector('button.pri')?.click()}};   // Enter presses this row's main button, never Close
+  f.innerHTML=`<h2>${esc(title)}</h2>${html}<div class="row" style="margin-top:16px;justify-content:flex-end"><button value="cancel">Close</button></div>`;const d=$('#dlg');d.onclose=d.oncancel=null;d.showModal()}
+
+// ---------- start + navigation (the address bar follows you, so Back works) ----------
+async function start(){ME=await api('/api/me');
+  $('#ver').textContent=$('#vtag').textContent='v'+ME.version;if(ME.org){$('#org').textContent=ME.org;$('#org').hidden=false}
+  $('#b_me').textContent=`👤 ${ME.user}${ME.pending?' ('+ME.pending+' waiting)':''} ▾`;
+  document.querySelectorAll('.p-edit').forEach(e=>e.hidden=!ED());
+  $('#home').onclick=$('#b_homeb').onclick=()=>go(null);$('#b_back').onclick=()=>history.back();$('#b_fwd').onclick=()=>history.forward();
+  $('#b_ref').onclick=run(async()=>{if(!leaveOk())return;await load();toast('Refreshed',1)});const toCust=n=>{location.hash='#cust/'+encodeURIComponent(n);$('#cust').blur()};pick($('#cust'),toCust);
+  $('#cust').onkeydown=e=>{if(e.key!=='Enter'||e.defaultPrevented)return;const v=e.target.value.trim(), n=custList().find(([x])=>x.toLowerCase()===v.toLowerCase())||(v&&custList().find(([x])=>x.toLowerCase().includes(v.toLowerCase())));
+    if(n)toCust(n[0]);else if(!v)go(null);else toast('No customer called '+v)};$('#cust').onblur=e=>{e.target.value=custOf()};$('#b_add').onclick=()=>newSubnet(null,cur);
+  $('#b_theme').onclick=()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');
+  $('#b_tools').onclick=e=>btnMenu(e,toolsMenu);
+  $('#b_me').onclick=e=>btnMenu(e,meMenu);
+  document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{filt=b.dataset.f;document.querySelectorAll('[data-f]').forEach(x=>x.classList.toggle('on',x===b));render()});
+  $('#q').oninput=()=>render();$('#q').onkeydown=e=>{if(e.key==='Enter')run(jump)();if(e.key==='Escape'){$('#q').value='';render()}};
+  window.onhashchange=()=>{if(D&&!leaveOk()){history.replaceState(null,'','#subnet-'+D.id);return}cur=hashId();
+    if(cur&&!by[cur]){toast('That subnet no longer exists');history.replaceState(null,'','#');cur=null}
+    $('#cust').value=custOf();if((cur||custOf())&&filt!='all'){filt='all';document.querySelectorAll('[data-f]').forEach(x=>x.classList.toggle('on',x.dataset.f=='all'))}render()};cur=hashId();
+  await load();if(!ME.auth&&ME.role==='admin')usersPanel()}
+const custOf=()=>{const h=location.hash.match(/^#cust\/(.+)$/);try{return h?decodeURIComponent(h[1]):''}catch(e){return ''}};
+const custLink=n=>n&&can('customers')?`<a class="cl" href="#cust/${encodeURIComponent(n)}" title="Every subnet of ${esc(n)}">${esc(n)}</a>`:esc(n);
+function custList(){const m={};for(const s of ALL.subnets)if(s.customer)m[s.customer]=(m[s.customer]||0)+1;return Object.entries(m).sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true}))}
+function fillCust(){const c=$('#cust'), cs=custList(), v=custOf();c.hidden=!can('customers')||!cs.length;
+c.value=v}
+// themed customer dropdown (the browser's own list looked out of place): type to filter, arrows + Enter, click to pick
+const hl=(n,q)=>{const k=q?n.toLowerCase().indexOf(q):-1;return k<0?esc(n):esc(n.slice(0,k))+'<mark>'+esc(n.slice(k,k+q.length))+'</mark>'+esc(n.slice(k+q.length))};
+function pick(inp,onPick){let box=null,i=-1,items=[];inp.autocomplete='off';
+  const open=()=>box&&box.isConnected, close=()=>{if(open())box.remove()};
+  const draw=all=>{const q=all?'':inp.value.trim().toLowerCase(), cs=custList();items=cs.filter(([n])=>n.toLowerCase().includes(q)).slice(0,300);
+    if(!open()){box=document.createElement('div');box.className='dd';box.onmousedown=e=>e.preventDefault();(inp.closest('dialog')||document.body).appendChild(box)}
+    const r=inp.getBoundingClientRect();box.style.left=r.left+'px';box.style.top=r.bottom+4+'px';box.style.minWidth=Math.max(r.width,260)+'px';i=Math.min(i,items.length-1);
+    box.innerHTML=(items.length?`<div class="hd">${q?items.length+' match'+(items.length==1?'':'es'):cs.length+' customer'+(cs.length==1?'':'s')}</div>`+items.map(([n,k],j)=>`<div data-j="${j}" class="${j==i?'on':''}" title="${esc(n)}"><span class="n"><span class="av">${esc(n.trim()[0]||'?').toUpperCase()}</span><span>${hl(n,q)}</span></span><span class="k">${k} subnet${k==1?'':'s'}</span></div>`).join('')
+      :`<div class="none">${q?(onPick?'No customer matches “'+esc(inp.value.trim())+'”':'New customer: “'+esc(inp.value.trim())+'” will be added'):'No customers yet'}</div>`);
+    const below=VH()-r.bottom-8, above=r.top-8;box.style.maxHeight='';let br=box.getBoundingClientRect();const up=br.height>below&&above>below;   // open on the side with room, never over the input
+    box.style.maxHeight=Math.max(80,Math.min(br.height,up?above:below))+'px';br=box.getBoundingClientRect();box.style.top=(up?r.top-4-br.height:r.bottom+4)+'px';if(br.right>VW()-4)box.style.left=Math.max(4,VW()-br.width-4)+'px';
+    box.querySelectorAll('[data-j]').forEach(d=>d.onclick=()=>choose(items[+d.dataset.j][0]));box.querySelector('.on')?.scrollIntoView({block:'nearest'})};
+  const choose=n=>{inp.value=n;close();onPick?onPick(n):inp.dispatchEvent(new Event('input'))};
+  inp.addEventListener('mousedown',()=>{if(!open()){i=-1;draw(!!onPick)}});inp.addEventListener('input',e=>{if(e.isTrusted){i=-1;draw()}});inp.addEventListener('blur',close);
+  inp.addEventListener('keydown',e=>{if(e.key=='ArrowDown'||e.key=='ArrowUp'){e.preventDefault();if(!open())draw(!!onPick);i=Math.max(0,Math.min(items.length-1,i+(e.key=='ArrowDown'?1:-1)));draw(!!onPick&&inp.value===custOf())}
+    else if(e.key=='Enter'&&open()&&i>=0&&items[i]){e.preventDefault();e.stopPropagation();choose(items[i][0])}   // Enter picks only a row you moved to, so a new name you typed stays as typed
+    else if(e.key=='Escape'&&open()){e.preventDefault();e.stopPropagation();close()}else if(e.key=='Tab')close()})}
+let SNAP=null;   // the Details form as drawn: leaving with changes asks first
+const formVals=()=>FIELDS.map(k=>$('#f-'+k)?.value??'').join('|'), dirty=()=>SNAP!==null&&!!$('#f-name')&&formVals()!==SNAP;
+const leaveOk=()=>{if(dirty()&&!confirm('You changed the Details of '+D.cidr+' but did not save.\nLeave without saving?'))return false;SNAP=null;return true};
+window.addEventListener('beforeunload',e=>{if(dirty())e.preventDefault()});
+const hashId=()=>{const h=location.hash.match(/^#subnet-(\d+)$/);return h?+h[1]:null};
+function go(id){if(!leaveOk())return;$('#q').value='';if(filt!='all'){filt='all';document.querySelectorAll('[data-f]').forEach(x=>x.classList.toggle('on',x.dataset.f=='all'))}const h=id?'#subnet-'+id:'#';if(location.hash!==h&&!(h=='#'&&!location.hash))location.hash=h;else{cur=id;render()}}
+async function fetchAll(){ALL=await req('subnets');by=Object.fromEntries(ALL.subnets.map(s=>[s.id,s]));fillCust()}
+async function load(){await fetchAll();if(cur&&!by[cur])cur=null;await render()}
+const render=run(async()=>{const q=$('#q').value.trim().toLowerCase();hideMenu();const my=++seq;
+  if(custOf()&&!custList().some(([n])=>n===custOf())){history.replaceState(null,'','#');$('#cust').value=''}   // renamed or freed: no such customer any more
+  if((q||filt!='all')&&location.hash==='#calc')history.replaceState(null,'',location.pathname);   // a search or filter takes you out of the calculator
+  if(location.hash==='#calc')return drawCalc();PLAN=null;
+  if(q||filt!='all'||custOf())return drawResults(q,custOf());if(cur){const d=await req('subnets/'+cur);if(my===seq)drawSubnet(d);return}drawHome()});   // a slow answer must not replace a newer view
+let seq=0;
+async function jump(){const q=$('#q').value.trim();if(!q)return;const r=await req('lookup?q='+encodeURIComponent(q));
+  if(!r.results.length)return toast('Nothing found for '+q);if(r.kind==='inside')toast(q+' is inside this subnet',1);go(r.results[0].id)}
+
+// ---------- tiles ----------
+function tile(s){if(s.gap)return `<div class="tile gap" data-gap="${s.cidr}" title="Free space: click for options"><div class="net">${esc(s.network)}<span>/${s.prefix}</span></div><div class="who" style="color:var(--good)">${s.held?'Spare':'Free'}</div><div class="sub">${ips(s)}</div><div class="sub">${s.held?'inside a given-out block':ED()?'click to use it':'nobody yet'}</div></div>`;
+  const split=s.kids>0, pct=split?Number(s.used_space)/Number(s.size):0, pc=Math.round(pct*100)||(pct>0?'<1':0);
+  return `<div class="tile" data-id="${s.id}" style="--c:${color(s)}">${split?`<span class="in">${s.kids} inside ›</span>`:''}<div class="net">${esc(s.network)}<span>/${s.prefix}</span></div>
+   <div class="who">${s.customer?custLink(s.customer):esc(s.name)||(split?'':`<span class="mute" style="font-weight:400">${s.assigned&&!can('customers')?'given out (hidden)':s.held?'part of a given-out block':'nobody yet'}</span>`)}</div><div class="sub">${ips(s)}${s.gw?' · gw '+esc(s.gw):''}</div>
+   ${split?`<div class="meter" title="${pc}% of the IPs given out"><i style="width:${pct*100}%"></i></div><div class="sub">${s.given} given out · ${pc}% in use</div>`:`<div style="margin-top:6px">${pill(s.status)}${s.allocated?` <span class="sub">since ${esc(s.allocated)}</span>`:''}</div>`}</div>`}
+const addTile=(label)=>ED()?`<div class="tile add" data-add>＋ ${label}</div>`:'';
+
+// ---------- home ----------
+function drawHome(){const sub=ALL.subnets, used=sub.filter(s=>s.assigned), free=sub.filter(s=>s.state=='free'), roots=sub.filter(s=>s.parent===null).sort(order);
+  const v4free=[...free,...sub.filter(s=>s.kids)].filter(s=>s.version==4).reduce((a,s)=>a+Number(s.kids?s.gap_space:s.size),0), nfree=free.length+sub.reduce((a,s)=>a+(s.gap_count||0),0);   // every free gap, not only the 200 per block that are drawn
+  $('#view').innerHTML=`${!ME.auth&&ME.role==='admin'?`<p class="help"><b>Welcome!</b> No accounts yet, so anyone at this PC is admin. Open 👤 your name in the top bar › <b>Users</b> and create your admin account first.</p>`:''}
+   <div class="stat"><div><b>${sub.length}</b><span>subnets</span></div><div><b style="color:var(--acc)">${used.length}</b><span>given out</span></div>
+    <div><b style="color:var(--good)">${nfree.toLocaleString()}</b><span>free</span></div><div><b style="color:var(--good)">${v4free.toLocaleString()}</b><span>free IPv4 addresses</span></div></div>
+   <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Your subnets</h2>${sub.length?`<span class="seg"><button class="${mode=='tiles'?'on':''}" data-mode="tiles">Tiles</button><button class="${mode=='table'?'on':''}" data-mode="table">Table</button></span>`:''}</div>
+   ${sub.length?'':`<p class="help">Start with your biggest block: click <b>＋ Add subnet</b> and type something like <span class="mono">203.0.113.0/24</span>. Then open it and divide it into smaller pieces. Already have a spreadsheet? <b>Tools › Import</b>.</p>`}
+   <div id="ov"></div>`;
+  document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;drawHome()});
+  $('#ov').innerHTML=mode=='table'&&sub.length?table([...sub,...ALL.gaps].sort(order),true)
+    :`<div class="tiles">${roots.map(tile).join('')}${addTile('Add a main subnet')}</div>`}
+function table(rows,indent){return rows.length?`<div class="card tw"><table><tr><th>Network ID</th><th>Mask</th><th>Range</th><th>Customer / name</th><th>Contact</th><th>Gateway</th><th>Since</th><th>Status</th></tr>${rows.slice(0,2000).map(s=>
+  `<tr ${s.gap?`data-gap="${s.cidr}"`:`data-id="${s.id}"`}><td class="mono" style="padding-left:${8+(indent?s.depth*16:0)}px">${esc(s.network)}</td><td class="mono small">${maskOf(s)}</td><td class="small">${ips(s)}</td>
+   <td><b>${custLink(s.customer)}</b> ${esc(s.name)}</td><td class="small">${esc([s.contact,s.phone,s.email].filter(Boolean).join(' · '))}</td><td class="mono small">${s.gap?'':esc(s.gw)}</td><td class="small">${esc(s.allocated)}</td><td>${s.gap?`<span class="mute small">${s.held?'spare':'free space'}</span>`:s.status?pill(s.status):s.state=='split'?'<span class="mute small">divided</span>':s.held?'<span class="mute small">in a given-out block</span>':pill('')}</td></tr>`).join('')}</table>${rows.length>2000?`<p class="mute small">Showing the first 2,000 of ${rows.length.toLocaleString()}. Search or pick Given out / Free to narrow it down, or use Tools › Export to Excel for everything.</p>`:''}</div>`:'<p class="mute">Nothing matches.</p>'}
+
+// ---------- search / filter results ----------
+function drawResults(q,cn){const rows=[...ALL.subnets,...ALL.gaps].filter(s=>(!cn||s.customer===cn)&&(filt=='all'||(filt=='used'?isUsed(s):s.state=='free'))&&(!q||[s.cidr,s.network,s.name,s.customer,s.contact,s.phone,s.email,s.gw,s.descr].join(' ').toLowerCase().includes(q))).sort(order);
+  const c0=cn&&rows.find(s=>s.contact||s.phone||s.email), tot=rows.filter(s=>s.version==4&&!(by[s.parent]&&by[s.parent].customer===s.customer)).reduce((a,s)=>a+Number(s.size),0);
+  $('#view').innerHTML=`${cn?`<div class="card"><span class="lvl">Customer</span><div class="big">👥 ${esc(cn)}</div><div class="say">${rows.length} subnet${rows.length==1?'':'s'}${tot?` · ${tot.toLocaleString()} IPv4 addresses`:''}${c0?` · ${esc([c0.contact,c0.phone,c0.email].filter(Boolean).join(' · '))}`:''}</div></div>`:''}
+   <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">${rows.length} ${filt=='used'?'given-out':filt=='free'?'free':''} subnet${rows.length==1?'':'s'}${cn?` of ${esc(cn)}`:''}${q?` matching “${esc(q)}”`:''}</h2>
+   <span class="seg"><button class="${mode!='table'?'on':''}" data-mode="tiles">Tiles</button><button class="${mode=='table'?'on':''}" data-mode="table">Table</button></span></div>
+   ${q&&/^[\d.:a-f]+$/i.test(q)?'<p class="mute small">Press Enter to open the subnet that starts at this network ID.</p>':''}
+   ${mode=='table'?table(rows):rows.length?`<div class="tiles">${rows.slice(0,500).map(tile).join('')}</div>${rows.length>500?`<p class="mute small">Showing the first 500 of ${rows.length.toLocaleString()} as tiles. Switch to Table to see up to 2,000, or search to narrow it down.</p>`:''}`:'<p class="mute">Nothing matches.</p>'}`;
+  document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;drawResults(q,cn)})}
+
+// ---------- one subnet (you are "inside" it) ----------
+function drawSubnet(d){D=d;const s=by[d.id]||d, ed=ED(), v4=d.version==4, k=kidsOf(d.id);
+  const say=d.kids?`Divided into <b>${d.kids}</b> smaller subnet${d.kids>1?'s':''} · <b>${s.given||0}</b> given out (${Math.round(Number(s.used_space||0)/Number(d.size)*100)}% of the IPs) · ${Number(d.size)>Number(s.child_space||0)?`<b style="color:var(--good)">${num(String(Number(d.size)-Number(s.child_space||0)))}</b> IP${Number(d.size)-Number(s.child_space||0)==1?'':'s'} not divided yet`:'all of it divided'}`
+    :d.customer?`Given to <b>${custLink(d.customer)}</b>${d.allocated?' since '+esc(d.allocated):''} ${pill(d.status)}${(()=>{const n=ALL.subnets.filter(x=>x.customer===d.customer).length;return n>1?` · <a href="#cust/${encodeURIComponent(d.customer)}">see all ${n} of their subnets</a>`:''})()}`:d.status?pill(d.status):`<b style="color:var(--good)">Free</b>, not given to anyone yet`;
+  const sts=Object.entries(ME.statuses).map(([k,v])=>`<option value="${k}" ${d.status==k?'selected':''}>${esc(v)}</option>`).join('');
+  $('#view').innerHTML=`<div class="crumbs"><a href="#">🏠 All</a>${d.path.map(p=>`› <a href="#subnet-${p.id}">${esc(p.name||p.cidr)}</a>`).join('')} › <b class="mono">${esc(d.cidr)}</b></div>
+  <div class="card"><div class="row" style="justify-content:space-between"><span class="lvl">${esc(d.level)}</span><span class="row">${ed?`<button id="b_give">Customer…</button><button id="b_more">More ▾</button>`:''}</span></div>
+   <div class="big mono" style="margin-top:4px">${esc(d.network)} <span class="mute" style="font-size:17px;font-weight:400">/${d.prefix}${v4?' · '+esc(d.mask):''}</span></div>
+   ${d.name?`<div style="font-size:16px;font-weight:600">${esc(d.name)}</div>`:''}<div class="say">${say}</div>
+   <div class="facts"><div><span>Network ID</span><span class="mono">${esc(d.network)}</span></div>${v4?`<div><span>Range</span>${esc(d.span)}</div>`:''}<div><span>IPs</span>${num(d.size)} <span class="mute small">(${num(d.usable)} usable)</span></div>
+    <div><span>Gateway</span>${d.gw?`<span class="mono">${esc(d.gw)}</span>${d.gw_from?' <span class="mute small">from '+esc(d.gw_from)+'</span>':''}`:'<span class="mute">none</span>'}</div>
+    ${v4&&d.broadcast?`<div><span>Broadcast</span><span class="mono">${esc(d.broadcast)}</span></div>`:''}<div><span>Usable</span><span class="mono small">${esc(d.first)} – ${esc(d.last)}</span></div></div>
+   ${d.kids?`<div class="strip">${d.blocks.map(b=>`<div style="left:${b.start*100}%;width:${b.frac*100}%;background:${b.kind=='free'?'transparent':b.kind=='empty'?'var(--good)':b.status?ST[b.status][1]:b.customer?'var(--acc)':'var(--split)'}" ${b.kind=='free'?`data-gap="${b.cidr}"`:`data-id="${b.id}"`} title="${esc(b.cidr+' · '+(b.kind=='free'?'free space':(b.customer||b.name||'free')))}"></div>`).join('')}</div>
+    <div class="legend"><span>left = ${esc(d.network)}, right = ${esc(d.end)}</span>${Object.values(ST).map(([l,c])=>`<span><i style="background:${c}"></i>${l}</span>`).join('')}<span><i style="background:var(--good)"></i>nobody yet</span><span><i style="background:var(--free);border:1px solid var(--freeb)"></i>not divided yet</span><span><i style="background:var(--split)"></i>divided further</span></div>`:''}</div>
+  ${ed&&d.prefix<(v4?32:128)&&d.coverage<1?`<div class="card"><h3>DIVIDE ${d.kids?'THE FREE SPACE':'THIS SUBNET'}</h3><div class="row"><select id="dv" style="flex:1;max-width:380px">${divideItems(s).map(x=>`<option value="${x.p}">${esc(x.label)}</option>`).join('')}</select><button id="tkgo" title="Make just one piece of this size, from the first free spot. The rest stays free.">Take one piece</button><button class="pri" id="dvgo" title="Cut all the free space into pieces of this size">Divide all</button></div>
+    <p class="mute small" style="margin:6px 0 0"><b>Take one piece</b> carves out a single subnet of that size (e.g. one /29 for a new customer) and leaves the rest free. <b>Divide all</b> cuts all the free space into that size. Every piece can be divided again.</p></div>`:''}
+  ${k.length||(v4&&ed)?`<div class="row" style="justify-content:space-between;margin:18px 0 10px"><h3 style="margin:0">INSIDE THIS SUBNET</h3>${v4?`<span class="seg"><button class="${inMode()=='plan'?'on':''}" data-in="plan">Planner</button><button class="${inMode()=='tiles'?'on':''}" data-in="tiles">Tiles</button></span>`:''}</div>
+   ${v4&&inMode()=='plan'?`<div class="card" id="plan"></div>`:`<div class="tiles">${k.map(tile).join('')}</div>`}`:''}
+  ${ed?`<div class="card" style="margin-top:14px"><h3>DETAILS</h3><div class="form">
+    <div><label>Customer</label><input id="f-customer" value="${esc(d.customer)}" placeholder="nobody yet (type to pick an existing one)"></div>
+    <div><label>Contact person</label><input id="f-contact" value="${esc(d.contact)}" placeholder="optional"></div>
+    <div><label>Phone</label><input id="f-phone" type="tel" value="${esc(d.phone)}" placeholder="optional"></div>
+    <div><label>Email</label><input id="f-email" type="email" value="${esc(d.email)}" placeholder="optional"></div>
+    <div><label>Since</label><input id="f-allocated" type="date" value="${esc(d.allocated)}"></div>
+    <div><label>Status</label><select id="f-status"><option value="" ${d.status?'':'selected'}>Free</option>${sts}</select></div>
+    <div><label>Gateway</label><input id="f-gateway" class="mono" value="${esc(d.gateway)}" placeholder="${d.gw_from?esc(d.gw)+' (from above)':v4&&d.prefix<31?esc(d.first):''}"></div>
+    <div><label>Name</label><input id="f-name" value="${esc(d.name)}" placeholder="optional"></div><div><label>Notes</label><input id="f-descr" value="${esc(d.descr)}" placeholder="optional"></div></div>
+    <div class="row" style="margin-top:12px"><button class="pri" id="save">Save</button></div></div>`
+   :`<div class="card" style="margin-top:14px"><h3>DETAILS</h3><div class="facts" style="margin:0"><div><span>Customer</span>${can('customers')?esc(d.customer)||'<span class="mute">nobody yet</span>':'<span class="mute">hidden for your account</span>'}</div>
+     ${can('customers')?`<div><span>Contact person</span>${esc(d.contact)||'-'}</div><div><span>Phone</span>${d.phone?`<a href="tel:${esc(d.phone)}">${esc(d.phone)}</a>`:'-'}</div><div><span>Email</span>${d.email?`<a href="mailto:${esc(d.email)}">${esc(d.email)}</a>`:'-'}</div>`:''}
+     <div><span>Since</span>${esc(d.allocated)||'-'}</div><div><span>Status</span>${pill(d.status)}</div><div><span>Name</span>${esc(d.name)||'-'}</div><div><span>Notes</span>${esc(d.descr)||'-'}</div></div></div>`}
+  ${can('history')?`<div class="card"><details id="hd"><summary><b>History</b> <span class="mute small">who changed what, and when</span></summary><div id="hist" class="tw" style="margin-top:8px"></div></details></div>`:''}`;
+  if(ed){$('#save').onclick=saveForm;$('#b_give').onclick=()=>giveCustomer(s);$('#b_more').onclick=e=>btnMenu(e,()=>subnetMenu(s,true));
+    if($('#dvgo')){$('#dvgo').onclick=()=>divide(s,+$('#dv').value);$('#tkgo').onclick=()=>takeOne(s,+$('#dv').value)}}
+  if($('#f-customer'))pick($('#f-customer'));SNAP=ed?formVals():null;
+  document.querySelectorAll('.form input').forEach(i=>i.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.defaultPrevented)saveForm()}));   // Enter saves, like in the pop-ups
+  if($('#plan')){PLAN={mode:'real',root:d.id};$('#plan').innerHTML=planTable(realTree(by[d.id]))}
+  document.querySelectorAll('[data-in]').forEach(b=>b.onclick=()=>{try{localStorage.setItem('inside',b.dataset.in)}catch(e){}drawSubnet(D)});
+  if($('#hd'))$('#hd').ontoggle=run(async()=>{if($('#hd').open)$('#hist').innerHTML=histTable(await req('history?target='+encodeURIComponent(d.cidr)),1)})}
+
+// clicks: a subnet opens it, free space offers to use it, the dashed tile adds one
+document.addEventListener('click',e=>{if(e.target.closest('#dlg,.cm,input,select,button,a,summary'))return;
+  if(e.target.closest('[data-add]'))return newSubnet(null,cur);
+  const el=e.target.closest('[data-id],[data-gap]');if(!el)return;
+  if(el.dataset.id)return go(+el.dataset.id);
+  if(ED())menu(e.clientX,e.clientY,gapMenu(el.dataset.gap))});
+
+// ---------- actions ----------
+const FIELDS=['customer','contact','phone','email','allocated','status','gateway','name','descr'];
+const fieldsOf=s=>Object.fromEntries(FIELDS.map(k=>[k,s[k]||'']));
+async function patch(s,p,msg){await req('subnets/'+s.id,{...fieldsOf(s),...p});toast(msg||'Saved '+s.cidr,1);await load()}
+const saveForm=once(async()=>{const v={};FIELDS.forEach(k=>v[k]=$('#f-'+k).value);
+  if(!v.customer&&v.status=='active'&&D.customer)v.status='';if(!v.status&&D.status&&v.customer)['customer','contact','phone','email','allocated'].forEach(k=>v[k]='');   // switching the status to Free = take it back, same as the menu's Free (a free subnet given a name here stays given)
+ const up=by[D.id]?.parent||null;
+  await req('subnets/'+D.id,{...fieldsOf(D),...v});toast('Saved '+D.cidr,1);SNAP=null;await fetchAll();go(up)});   // back to where you came from
+const newSubnet=run(async(cidr,inside)=>{const p=inside&&by[inside];
+  const v=await ask(cidr?'Make '+cidr+' a subnet':p?'Add a subnet inside '+p.cidr:'Add subnets',[{k:'cidr',label:cidr||p?'Network ID and size':'Network ID and size: one, or a whole list (one per line)',value:cidr||'',mono:1,area:!cidr&&!p,
+     ph:p?p.network+'/'+Math.min(p.prefix+1,p.version==4?32:128):'203.0.113.0/24\n198.51.100.0/23\n192.0.2.0 255.255.255.0'},{k:'name',label:'Name (optional, when adding one)',value:''}],
+   'Each one finds its own place: inside a bigger subnet it becomes a smaller one automatically.');
+  if(!v)return;const lines=v.cidr.split('\n').map(x=>x.trim()).filter(Boolean);
+  if(lines.length>1){const r=await req('import',{csv:lines.join('\n'),dry:false});await load();
+    return toast(`Added ${r.added} subnet${r.added==1?'':'s'}${r.skipped.length?`, ${r.skipped.length} already there`:''}${r.problems.length?`, ${r.problems.length} not understood (row ${r.problems.map(x=>x.row).join(', ')})`:''}`,!r.problems.length)}
+  const r=await req('subnets',{cidr:lines[0]||'',name:v.name});toast('Subnet added',1);await load();go(r.id)});
+const takeOne=once(async(s,p)=>{const r=await req(`subnets/${s.id}/take`,{prefix:p});toast(`Made ${r.cidr}`,1);await load();go(r.id)});
+async function makeGap(cidr,quiet){const r=await req('subnets',{cidr});if(!quiet)toast('Subnet made',1);await load();return r.id}
+const custFields=s=>[{k:'customer',label:'Customer name (pick an existing one to link it)',value:s.customer||'',pick:1},{k:'contact',label:'Contact person',value:s.contact||''},
+   {k:'phone',label:'Phone',value:s.phone||'',type:'tel'},{k:'email',label:'Email',value:s.email||'',type:'email'},{k:'allocated',label:'Since',value:s.allocated||today(),type:'date'},
+   {k:'status',label:'Status',value:s.status||'active',options:Object.entries(ME.statuses)}];
+const giveCustomer=run(async s=>{const v=await ask('Give '+s.cidr+' to a customer',custFields(s));if(!v)return;await patch(s,v,'Given to '+v.customer)});
+// free space: ask first, create the subnet only on Save (Cancel leaves nothing behind)
+const giveFree=run(async cidr=>{const v=await ask('Give '+cidr+' to a customer',custFields({}));if(!v)return;await req('subnets',{cidr,...v});toast('Given to '+v.customer,1);await load()});
+const setGw=run(async s=>{const v=await ask('Gateway for '+s.cidr,[{k:'gateway',label:'Gateway IP (empty = none)',value:s.gateway,mono:1,ph:s.version==4?s.first:''}]);if(!v)return;await patch(s,v)});
+const rename=run(async s=>{const v=await ask('Name '+s.cidr,[{k:'name',label:'Name',value:s.name},{k:'descr',label:'Notes',value:s.descr}]);if(!v)return;await patch(s,v)});
+const delSubnet=run(async s=>{if(!confirm(`Delete ${s.cidr}${s.customer?' ('+s.customer+')':''}?\nAnything inside it moves up one level.`))return;
+  const wasHere=cur===s.id, r=await req(`subnets/${s.id}/delete`,{});toast('Deleted '+s.cidr,1);if(wasHere){SNAP=null;await fetchAll();return go(r.parent)}await load()});
+function divideItems(s){const max=s.version==4?32:128, out=[];
+  for(let p=s.prefix+1;p<=Math.min(max,s.prefix+10);p++)out.push({p,label:`${num(2**(p-s.prefix))} pieces of ${num(2**(max-p))} IP${p==max?'':'s'}  (/${p})`,act:()=>divide(s,p)});return out}
+const divide=once(async(s,p)=>{const r=await req(`subnets/${s.id}/divide`,{prefix:p});toast(`Made ${r.made} smaller subnet${r.made==1?'':'s'}${r.more?' (256 at a time: click Divide all again for the rest)':''}`,1);await load();if(cur!==s.id)go(s.id)});
+
+// ---------- menus (right-click anywhere, and the ▾ buttons) ----------
+function fillMenu(m,items){for(const it of items){if(!it)continue;if(it==='-'){if(m.lastChild&&m.lastChild.tagName!=='HR')m.appendChild(document.createElement('hr'));continue}
+  if(it.head){const b=document.createElement('b');b.textContent=it.head;m.appendChild(b);continue}
+  const d=document.createElement('div');d.className='it'+(it.dis?' dis':'');d.innerHTML=`<span>${esc(it.label)}</span><span>${it.sub?'▸':(it.key||'')}</span>`;
+  if(it.sub){d.onmouseenter=()=>{m.querySelectorAll('.cm').forEach(x=>x.remove());m.querySelectorAll('.it.open').forEach(x=>x.classList.remove('open'));d.classList.add('open');
+    const r=d.getBoundingClientRect(), sm=buildMenu(it.sub);sm.style.left=sm.style.top='0px';m.appendChild(sm);const sr=sm.getBoundingClientRect();
+    const W=VW(), H=VH(), right=r.right+sr.width<=W-4, left=r.left-sr.width>=4;   // beside the row if it fits, else the other side, else under the row (indented) inside the window
+    if(right||left){sm.style.left=(right?r.right:r.left-sr.width)+'px';sm.style.top=Math.max(4,Math.min(r.top-5,H-sr.height-4))+'px'}
+    else{sm.style.left=Math.max(4,Math.min(r.left+24,W-sr.width-4))+'px';sm.style.top=Math.max(4,Math.min(r.bottom,H-sr.height-4))+'px'}};d.onclick=e=>{e.stopPropagation();d.onmouseenter()}}
+  else{d.onmouseenter=()=>{m.querySelectorAll('.cm').forEach(x=>x.remove());m.querySelectorAll('.it.open').forEach(x=>x.classList.remove('open'))};d.onclick=()=>{hideMenu();it.act()}}
+  m.appendChild(d)}
+ if(m.lastChild&&m.lastChild.tagName==='HR')m.lastChild.remove();return m}
+function buildMenu(items){const m=document.createElement('div');m.className='cm';   // scrolling a long menu closes its submenu, which would float away from its row
+  m.onscroll=()=>{m.querySelectorAll(':scope>.cm').forEach(x=>x.remove());m.querySelectorAll(':scope>.it.open').forEach(x=>x.classList.remove('open'))};return fillMenu(m,items)}
+// right-click: at the pointer, flipped left/up near an edge. A ▾ button (b): lined up under it, or above it when there is no room below
+function menu(x,y,items,b){hideMenu();const m=buildMenu(items);m.id='cm';document.body.appendChild(m);const r=m.getBoundingClientRect(), W=VW(), H=VH();
+  if(b){m.dataset.from=b.id;const a=b.getBoundingClientRect();x=b.id=='b_tools'?a.left:a.right-r.width;y=a.bottom+4+r.height<=H-4||a.top-4-r.height<4?a.bottom+4:a.top-4-r.height}
+  else{if(x+r.width>W-4)x-=r.width;if(y+r.height>H-4)y-=r.height}
+  m.style.left=Math.max(4,Math.min(x,W-r.width-4))+'px';m.style.top=Math.max(4,Math.min(y,H-r.height-4))+'px'}
+const btnMenu=(e,items)=>{const b=e.currentTarget;if($('#cm')?.dataset.from===b.id)return hideMenu();menu(0,0,items(),b)};   // a second click on the button closes it
+function hideMenu(){$('#cm')?.remove()}
+function subnetMenu(s,here){const ed=ED(), max=s.version==4?32:128;
+  return [{head:s.cidr+(s.customer?' · '+s.customer:s.name?' · '+s.name:'')},!here&&{label:'Open',act:()=>go(s.id)},
+   ed&&'-',ed&&{label:'Give to a customer…',act:()=>giveCustomer(s)},
+   ed&&{label:'Status',sub:[...Object.entries(ME.statuses).map(([k,v])=>({label:v,dis:s.status==k||(!s.customer&&(k=='active'||k=='inactive')),act:run(()=>patch(s,{status:k}))})),'-',{label:'Free (take it back)',dis:!s.status&&!s.customer,act:run(()=>patch(s,{status:'',customer:'',contact:'',phone:'',email:'',allocated:''},'Free again'))}]},
+   ed&&s.prefix<max&&{label:'Take one piece',sub:divideItems(s).map(x=>({label:'one /'+x.p+' · '+num(2**(max-x.p))+' IP'+(x.p==max?'':'s'),act:()=>takeOne(s,x.p)}))},
+   ed&&s.prefix<max&&{label:'Divide all into',sub:divideItems(s)},ed&&{label:'Add a subnet inside…',act:()=>newSubnet(null,s.id)},ed&&{label:'Set gateway…',act:()=>setGw(s)},ed&&{label:'Rename / notes…',act:()=>rename(s)},
+   '-',{label:'Copy network ID',act:()=>copy(s.network)},{label:'Copy subnet',act:()=>copy(s.cidr)},s.version==4&&{label:'Copy network ID + mask',act:()=>copy(s.network+' '+s.mask)},
+   can('history')&&{label:'History…',act:()=>historyPanel(s.cidr)},s.parent&&{label:'Go up one level',act:()=>go(s.parent)},
+   ed&&'-',ed&&{label:'Delete…',act:()=>delSubnet(s)}]}
+function gapMenu(cidr){const g=ALL.gaps.find(x=>x.cidr===cidr)||{network:cidr.split('/')[0],prefix:+cidr.split('/')[1],version:cidr.includes(':')?6:4};
+  return [{head:cidr+' · free space'},ED()&&{label:'Make it a subnet',act:once(async()=>{const id=await makeGap(cidr);go(id)})},ED()&&{label:'Give it to a customer…',act:()=>giveFree(cidr)},
+   ED()&&g.prefix<(g.version==4?32:128)&&{label:'Divide into',sub:divideItems(g).map(x=>({label:x.label,act:run(async()=>{const id=await makeGap(cidr,true);if(id)await divide(by[id],x.p)})}))},'-',
+   {label:'Copy network ID',act:()=>copy(g.network)},{label:'Copy subnet',act:()=>copy(cidr)}]}
+function toolsMenu(){return [{label:'Subnet calculator',act:()=>{$('#q').value='';location.hash='#calc'}},ED()&&{label:'Import from Excel…',act:importPanel},{label:'Export to Excel',act:()=>location.href='/api/export.csv'},can('history')&&{label:'History…',act:()=>historyPanel()}]}
+function meMenu(){const a=ME.role==='admin', dark=document.documentElement.dataset.theme==='dark';
+  return [{head:`${ME.user} · ${a?'admin':ED()?'can edit':'look only'}`},{label:dark?'Light mode':'Dark mode',act:()=>setTheme(dark?'light':'dark')},ME.auth&&{label:'Change password…',act:run(changePw)},
+   a&&'-',a&&{label:'Users'+(ME.pending?` (${ME.pending} waiting)`:'')+'…',act:run(usersPanel)},a&&{label:'Settings…',act:run(settingsPanel)},a&&{label:'Update CIDRella…',act:updatePanel},
+   ME.auth&&'-',ME.auth&&{label:'Sign out',act:run(async()=>{await api('/api/logout',{});location.reload()})}]}
+function bgMenu(){const dark=document.documentElement.dataset.theme==='dark', p=cur&&by[cur];
+  return [ED()&&{label:p?'Add a subnet inside '+p.cidr+'…':'Add a subnet…',act:()=>newSubnet(null,cur)},p&&{label:'Go up one level',act:()=>go(p.parent)},cur&&{label:'Back to all subnets',act:()=>go(null)},'-',
+   {label:'Show',sub:[['all','All'],['used','Only used'],['free','Only free']].map(([f,l])=>({label:l,dis:filt==f,act:()=>document.querySelector(`[data-f="${f}"]`).click()}))},
+   {label:dark?'Light mode':'Dark mode',act:()=>setTheme(dark?'light':'dark')},'-',...toolsMenu()]}
+document.addEventListener('contextmenu',e=>{if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)||$('#dlg').open)return;e.preventDefault();
+  const el=e.target.closest('[data-id],[data-gap]');
+  if(el&&el.dataset.id&&by[+el.dataset.id])return menu(e.clientX,e.clientY,subnetMenu(by[+el.dataset.id]));
+  if(el&&el.dataset.gap)return menu(e.clientX,e.clientY,gapMenu(el.dataset.gap));
+  menu(e.clientX,e.clientY,bgMenu())});
+document.addEventListener('mousedown',e=>{if(!e.target.closest?.('#cm,#b_tools,#b_me,#b_more'))hideMenu()});window.addEventListener('blur',hideMenu);window.addEventListener('resize',()=>{hideMenu();document.querySelectorAll('.dd').forEach(x=>x.remove())});
+window.addEventListener('scroll',e=>{if(!e.target.closest?.('#cm'))hideMenu();if(!e.target.closest?.('.dd'))document.querySelectorAll('.dd').forEach(x=>x.remove())},true);   // a menu left floating over the wrong row is worse than none
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('#cm'))return hideMenu();if(!$('#dlg').open&&cur&&!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))go(by[cur]?.parent||null)}});
+
+// ---------- planner: the divide / join table (IPv4). Same table for the calculator (nothing saved) and inside a real block ----------
+const n2ip=n=>[24,16,8,0].map(s=>Math.floor(n/2**s)%256).join('.');
+const maskStr=p=>n2ip(p?(2**32-2**(32-p)):0);
+const cidrOf=n=>n2ip(n.net)+'/'+n.prefix;
+let PLAN=null;                 // {mode:'calc', tree} or {mode:'real', root: subnet id}
+// a real block as a tree of halves: saved subnets where they exist, free space where nothing is saved
+function realTree(root){const lo=ipKey(root), hi=lo+2**(32-root.prefix);
+  const desc=ALL.subnets.filter(s=>s.version==4&&s.prefix>root.prefix&&ipKey(s)>=lo&&ipKey(s)<hi), byC=Object.fromEntries(desc.map(s=>[s.cidr,s]));
+  const mk=(net,p,s)=>{const size=2**(32-p);
+    if(p>=32||!desc.some(d=>d.prefix>p&&ipKey(d)>=net&&ipKey(d)<net+size))return {net,prefix:p,kids:null,s};
+    return {net,prefix:p,s,kids:[mk(net,p+1,byC[n2ip(net)+'/'+(p+1)]||null),mk(net+size/2,p+1,byC[n2ip(net+size/2)+'/'+(p+1)]||null)]}};
+  return mk(lo,root.prefix,root)}
+function findNode(n,c){if(cidrOf(n)===c)return n;for(const k of n.kids||[]){const r=findNode(k,c);if(r)return r}return null}
+function planTable(root){const leaves=[];let maxD=0;
+  const walk=(n,d)=>{n.d=d;n.first=leaves.length;if(!n.kids){leaves.push(n);maxD=Math.max(maxD,d)}else n.kids.forEach(k=>walk(k,d+1));n.count=leaves.length-n.first};walk(root,0);
+  if(leaves.length>1024)return `<p class="mute">${leaves.length} rows is too many to draw here: use the Tiles view, or join some pieces first.</p>`;
+  const starts=leaves.map(()=>[]), anc=n=>{if(n.kids){starts[n.first].push(n);n.kids.forEach(anc)}};anc(root);
+  const real=PLAN.mode=='real', ed=ED(), shade=d=>`hsla(${265-d*28},75%,58%,${.16+d*.03})`;
+  return `<div class="tw" style="max-height:75vh;overflow:auto"><table class="plan"><tr><th>Subnet</th><th>Mask</th><th>Range</th><th>Usable</th>${real?'<th>Customer</th><th>Status</th>':''}<th></th><th colspan="${maxD+1}" style="text-align:center">Divide / join</th></tr>
+   ${leaves.map((L,i)=>{const size=2**(32-L.prefix), s=L.s, c=cidrOf(L), canDiv=L.prefix<32&&(!real||ed), busy=s&&(s.customer||s.status);
+    return `<tr${busy?' class="busy"':''}><td class="mono">${s&&real?`<a href="#subnet-${s.id}">${esc(n2ip(L.net))}/${L.prefix}</a>`:`${esc(n2ip(L.net))}/${L.prefix}`}</td><td class="mono small">${maskStr(L.prefix)}</td>
+     <td class="mono small">${n2ip(L.net)} – ${n2ip(L.net+size-1)}</td><td>${(L.prefix<31?size-2:size).toLocaleString()}</td>
+     ${real?`<td>${s?`<b>${esc(s.customer||s.name)}</b>${s.contact||s.phone?`<div class="small mute">${esc([s.contact,s.phone].filter(Boolean).join(' · '))}</div>`:''}`:'<span class="mute small">free space</span>'}</td><td>${s&&s.status?pill(s.status):pill('')}</td>`:''}
+     <td style="white-space:nowrap">${canDiv&&!busy?`<button class="sm" data-pdiv="${c}">Divide</button> `:''}${real&&ed?`<button class="sm${busy?'':' pri'}" data-assign="${c}">${busy?'Edit customer':'Give…'}</button>`:''}</td>
+     <td class="lf" colspan="${maxD-L.d+1}" style="background:${shade(L.d)}" ${canDiv&&!busy?`data-pdiv="${c}" title="Divide ${c} in two"`:''}>/${L.prefix}</td>
+     ${starts[i].slice().reverse().map(A=>`<td class="jn" rowspan="${A.count}" style="background:${shade(A.d)}" ${!real||ed?`data-join="${cidrOf(A)}" title="Join back into ${cidrOf(A)}"`:''}>/${A.prefix}</td>`).join('')}</tr>`}).join('')}</table></div>
+   <p class="mute small" style="margin:8px 0 0">${real?'<b>Divide</b> splits a row in two. <b>Give…</b> gives it to a customer. Click a coloured <b>/bits</b> cell on the right to join everything in it back into one (only when none of it is given out).'
+     :'<b>Divide</b> splits a row in two. Click a coloured <b>/bits</b> cell on the right to join rows back. Nothing is saved until you click <b>Save to CIDRella</b>.'}</p>`}
+const planClick=once(async e=>{const b=e.target.closest('[data-pdiv],[data-join],[data-assign]');if(!b||!PLAN)return;e.stopPropagation();
+  if(PLAN.mode=='calc'){const n=findNode(PLAN.tree,b.dataset.pdiv||b.dataset.join);if(!n)return;
+    if(b.dataset.pdiv){const h=2**(32-n.prefix)/2;n.kids=[{net:n.net,prefix:n.prefix+1,kids:null},{net:n.net+h,prefix:n.prefix+1,kids:null}]}else n.kids=null;return drawPlanOnly()}
+  const root=by[PLAN.root];if(!root)return;const n=findNode(realTree(root),b.dataset.pdiv||b.dataset.join||b.dataset.assign);if(!n)return;
+  if(b.dataset.pdiv){if(n.s)await req(`subnets/${n.s.id}/divide`,{prefix:n.prefix+1});
+    else{const h=2**(32-n.prefix)/2;for(const x of [n.net,n.net+h])await req('subnets',{cidr:n2ip(x)+'/'+(n.prefix+1)})}
+    toast(`Divided ${cidrOf(n)} in two`,1);return load()}
+  if(b.dataset.join){const c=cidrOf(n);if(!confirm(`Join everything inside ${c} back into one /${n.prefix}?`))return;const r=await req('join',{cidr:c});toast(`Joined: ${r.removed} smaller subnet${r.removed==1?'':'s'} removed`,1);return load()}
+  return n.s?giveCustomer(by[n.s.id]):giveFree(cidrOf(n))});
+document.addEventListener('click',e=>{if(e.target.closest('.plan'))planClick(e)},true);
+function drawPlanOnly(){$('#plan').innerHTML=planTable(PLAN.tree)}
+// the calculator page (#calc): play freely, then save the result
+let CALC={addr:'203.0.113.0',prefix:24,tree:null};
+function drawCalc(){if(!CALC.tree)CALC.tree={net:ipKey({version:4,network:CALC.addr}),prefix:CALC.prefix,kids:null};PLAN={mode:'calc',tree:CALC.tree};
+  const t=CALC.tree, size=2**(32-t.prefix);let opts='';for(let p=8;p<=32;p++)opts+=`<option value="${p}" ${p==t.prefix?'selected':''}>/${p} · ${maskStr(p)} · ${num(2**(32-p))} IP${p==32?'':'s'}</option>`;
+  $('#view').innerHTML=`<div class="crumbs"><a href="#">🏠 All</a> › <b>Subnet calculator</b></div>
+   <div class="card"><h2>Subnet calculator</h2><p class="mute" style="margin:0 0 10px">Type a network, then divide and join until the plan looks right. It's a scratchpad: nothing changes until you save.</p>
+    <div class="row"><input id="ca" class="mono" value="${esc(n2ip(t.net))}" placeholder="203.0.113.0" style="width:200px"><select id="cp">${opts}</select><button class="pri" id="cgo">Update</button>
+     <span class="sp"></span><button id="creset">Start over</button>${ED()?'<button class="pri" id="csave">Save to CIDRella</button>':''}</div>
+    <div class="facts"><div><span>Network ID</span><span class="mono">${n2ip(t.net)}</span></div><div><span>Mask</span><span class="mono">${maskStr(t.prefix)}</span></div>
+     <div><span>Range</span><span class="mono small">${n2ip(t.net)} – ${n2ip(t.net+size-1)}</span></div><div><span>IPs</span>${num(size)} <span class="mute small">(${num(t.prefix<31?size-2:size)} usable)</span></div>
+     <div><span>Wildcard</span><span class="mono">${n2ip(size-1)}</span></div>${t.prefix<31?`<div><span>Broadcast</span><span class="mono">${n2ip(t.net+size-1)}</span></div>`:''}</div></div>
+   <div class="card" id="plan"></div>`;
+  drawPlanOnly();
+  const upd=()=>{const a=$('#ca').value.trim().replace(/\/(\d+)$/,(m,p)=>{$('#cp').value=p;return ''}), p=+$('#cp').value;
+    if(!/^\d+\.\d+\.\d+\.\d+$/.test(a)||a.split('.').some(x=>+x>255))return toast('Type an IPv4 network like 203.0.113.0');
+    if(!(p>=8&&p<=32))return toast('Pick a size between /8 and /32');
+    const n=ipKey({version:4,network:a}), size=2**(32-p), base=n-n%size;if(base!==n)toast(`${a} isn't where a /${p} starts, so it starts at ${n2ip(base)}`,1);
+    CALC={addr:n2ip(base),prefix:p,tree:{net:base,prefix:p,kids:null}};drawCalc()};
+  $('#cgo').onclick=upd;$('#ca').onkeydown=e=>{if(e.key==='Enter')upd()};$('#creset').onclick=()=>{CALC.tree=null;drawCalc()};
+  if($('#csave'))$('#csave').onclick=run(async()=>{const lines=[cidrOf(t)], add=n=>{if(n.kids)n.kids.forEach(add);else if(n!==t)lines.push(cidrOf(n))};add(t);
+    if(!confirm(`Save ${cidrOf(t)}${lines.length>1?` and its ${lines.length-1} pieces`:''} to CIDRella?`))return;
+    const r=await req('import',{csv:lines.join('\n'),dry:false});await load();toast(`Saved: ${r.added} new subnet${r.added==1?'':'s'}${r.skipped.length?`, ${r.skipped.length} already there`:''}`,!r.problems.length);
+    const s=ALL.subnets.find(x=>x.cidr===cidrOf(t));if(s)go(s.id)})}
+
+// ---------- import ----------
+function importPanel(){panel('Import subnets',`<p class="help">Pick a CSV file or paste cells from Excel. Plain notes work too, one per line, like <span class="mono">203.0.113.16 255.255.255.248</span>.
+  Click <b>Check</b> first: nothing is saved until you click <b>Import</b>. <a href="/api/template.csv">Download a template</a></p>
+  <input type="file" id="imf" accept=".csv,.txt,.tsv"><textarea id="imt" class="mono" rows="9" style="width:100%;font-size:12px;margin-top:8px" placeholder="network id,mask,customer,contact,phone,email,status&#10;203.0.113.16,255.255.255.248,Example Co,Omar,0500,noc@example.com,active"></textarea>
+  <div class="row" style="margin-top:8px"><button type="button" class="pri" id="imcheck">Check</button><button type="button" id="imgo" disabled>Import</button></div><div id="imrep" style="max-height:30vh;overflow:auto"></div>`);
+  $('#imf').onchange=e=>e.target.files[0]&&e.target.files[0].text().then(t=>{$('#imt').value=t;$('#imgo').disabled=true;$('#imrep').innerHTML=''});
+  $('#imt').oninput=()=>$('#imgo').disabled=true;
+  const go2=dry=>run(async()=>{const r=await req('import',{csv:$('#imt').value,dry});
+    const list=a=>a.length?`<table><tr><th>Row</th><th>Why</th></tr>${a.slice(0,200).map(x=>`<tr><td>${x.row}</td><td>${esc(x.why)}</td></tr>`).join('')}</table>`:'';
+    $('#imrep').innerHTML=`<p class="say">${dry?'Check:':'<b>Done.</b>'} <b>${r.added}</b> subnet${r.added==1?'':'s'} ${dry?'will be added':'added'}${r.skipped.length?`, ${r.skipped.length} already there`:''}${r.problems.length?`, <span style="color:var(--bad)">${r.problems.length} with problems (left out)</span>`:''}.</p>${list(r.problems)}`;
+    $('#imgo').disabled=!dry||!r.added;$('#imgo').textContent=dry&&r.added?`Import ${r.added}`:'Import';if(!dry){toast(`Imported ${r.added} subnet${r.added==1?'':'s'}`,1);load()}})();
+  $('#imcheck').onclick=()=>go2(true);$('#imgo').onclick=()=>go2(false)}
+
+// ---------- history ----------
+const histTable=(h,one)=>h.length?`<table><tr><th>When</th><th>Who</th>${one?'':'<th>What</th>'}<th>Change</th></tr>${h.map(r=>`<tr><td style="white-space:nowrap">${new Date(r.ts*1000).toLocaleString('sv-SE').slice(0,16)}</td><td>${esc(r.user)}</td>${one?'':`<td class="mono">${esc(r.target)}</td>`}<td>${esc(r.msg)}</td></tr>`).join('')}</table>`:'<p class="mute">Nothing changed yet.</p>';
+const historyPanel=run(async target=>{const h=await req('history?limit=1000'+(target?'&target='+encodeURIComponent(target):''));panel(target?'History of '+target:'History',`<div class="tw" style="max-height:65vh;overflow:auto">${histTable(h,!!target)}</div>`)});
+
+// ---------- admin ----------
+async function settingsPanel(){const s=await req('rules');
+  panel('Settings',`<label>Your network's name or AS number (shown at the top for everyone)</label><input id="o1" value="${esc(ME.org)}" maxlength="40" placeholder="AS64500 or Example Networks">
+   <label>Naming rule (optional): every subnet name must match this pattern</label><input id="r1" class="mono" value="${esc(s.name_rule)}" placeholder="e.g. [A-Z0-9-]+">
+   <p class="mute small">Examples: <span class="mono">[A-Z0-9-]+</span> = capitals, digits and dashes · <span class="mono">(DC1|DC2|POP)-.+</span> = must start with DC1-, DC2- or POP-</p>
+   <button type="button" class="pri" id="sset">Save</button>
+   <h3 style="margin-top:20px">BACKUP AND START FRESH</h3>
+   <p class="mute small" style="margin-top:0">A backup is one file with everything: subnets, customers, users, history and settings. CIDRella also keeps a copy in the <span class="mono">backups</span> folder next to the program before any restore or fresh start.</p>
+   <div class="row"><button type="button" id="bdown">⬇ Download a backup</button></div>
+   <div class="row" style="margin-top:8px"><input type="file" id="rfile" accept=".db" style="width:auto;flex:1"><button type="button" id="rgo" disabled>Restore this backup</button></div>
+   <div class="row" style="margin-top:8px"><button type="button" class="del" id="fresh">Start fresh…</button><span class="mute small">wipe everything and begin from zero, e.g. for a new team or network</span></div>`);
+  $('#bdown').onclick=()=>{location.href='/api/backup'};$('#rfile').onchange=()=>$('#rgo').disabled=!$('#rfile').files[0];
+  $('#rgo').onclick=run(async()=>{const f=$('#rfile').files[0];if(!f||!confirm(`Replace EVERYTHING in CIDRella with the backup ${f.name}?
+What is here now is saved in the backups folder first.`))return;
+    const r=await fetch('/api/restore',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:f}), j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.status);
+    alert('Backup restored. CIDRella reloads now; sign in with an account from that backup.');location.reload()});
+  $('#fresh').onclick=run(async()=>{const v=await ask('Start fresh',[{k:'users',label:'User accounts',value:'keep',options:[['keep','Keep the user accounts (you stay signed in)'],['all','Remove them too: back to first-time setup']]},
+      {k:'confirm',label:'Type START FRESH to confirm',value:'',ph:'START FRESH'}],'This deletes every subnet, customer, history entry and setting. A full backup is saved in the backups folder first, so it can be restored.');
+    if(!v)return;const r=await api('/api/reset',{confirm:v.confirm,keep_users:v.users=='keep'});
+    alert('Done: CIDRella is empty now. The old data was saved in the backups folder as '+r.backup);location.href='/'});
+  $('#sset').onclick=run(async()=>{await api('/api/settings',{org:$('#o1').value});await req('rules',{name_rule:$('#r1').value});ME.org=$('#o1').value.trim();$('#org').textContent=ME.org;$('#org').hidden=!ME.org;$('#dlg').close();toast('Settings saved',1)})}
+async function usersPanel(){const us=await api('/api/users'), P=ME.perm_names, pend=us.filter(u=>u.role=='pending'), real=us.filter(u=>u.role!='pending');
+  panel('Users',`${!ME.auth?`<p class="help"><b>No accounts yet.</b> Create your own admin account first: sign-in turns on as soon as it exists.</p>`:''}
+   <p class="mute small">Admins can do everything. For everyone else, tick what they may see or do. Everyone can see the subnets themselves.</p>
+   ${pend.length?`<h3>WAITING FOR APPROVAL</h3><table>${pend.map(u=>`<tr><td><b>${esc(u.name)}</b></td><td style="text-align:right"><button type="button" class="pri" data-ap="${esc(u.name)}">Approve</button> <button type="button" class="del" data-rm="${esc(u.name)}">Reject</button></td></tr>`).join('')}</table>`:''}
+   <div class="tw"><table><tr><th>User</th><th>Role</th><th>Can</th><th></th></tr>${real.map(u=>`<tr><td><b>${esc(u.name)}</b></td>
+    <td><select data-role="${esc(u.name)}" style="width:auto"><option value="viewer" ${u.role=='viewer'?'selected':''}>User</option><option value="admin" ${u.role=='admin'?'selected':''}>Admin</option></select></td>
+    <td class="perms">${u.role=='admin'?'<span class="mute small">everything</span>':Object.entries(P).map(([k,v])=>`<label><input type="checkbox" data-u="${esc(u.name)}" value="${k}" ${u.perms.includes(k)?'checked':''}>${esc(v)}</label>`).join('')}</td>
+    <td style="white-space:nowrap;text-align:right"><button type="button" data-pw="${esc(u.name)}" data-r="${u.role}">New password</button> <button type="button" class="del" data-rm="${esc(u.name)}">Delete</button></td></tr>`).join('')}</table></div>
+   <h3 style="margin-top:14px">ADD A USER</h3><div class="row"><input id="nu" placeholder="User name" style="width:auto;flex:1"><input id="np" type="password" placeholder="Password (8+ characters)" style="width:auto;flex:1"><select id="nr" style="width:auto"><option value="viewer">User</option><option value="admin" ${ME.auth?'':'selected'}>Admin</option></select><button type="button" class="pri" id="nadd">Add</button></div>`);
+  const f=$('#dlgf'), again=()=>usersPanel().catch(toast);
+  f.querySelectorAll('[data-ap]').forEach(b=>b.onclick=run(async()=>{await api('/api/users',{name:b.dataset.ap,role:'viewer'});toast(b.dataset.ap+' can sign in now',1);again()}));
+  f.querySelectorAll('[data-rm]').forEach(b=>b.onclick=run(async()=>{if(!confirm('Delete '+b.dataset.rm+'?'))return;await api('/api/users/delete',{name:b.dataset.rm});toast(b.dataset.rm+' deleted',1);again()}));
+  f.querySelectorAll('[data-role]').forEach(s=>s.onchange=run(async()=>{await api('/api/users',{name:s.dataset.role,role:s.value});toast(s.dataset.role+' is now '+s.selectedOptions[0].text,1);again()}));
+  f.querySelectorAll('input[data-u]').forEach(c=>c.onchange=run(async()=>{const n=c.dataset.u, p=[...f.querySelectorAll(`input[data-u="${CSS.escape(n)}"]:checked`)].map(i=>i.value);await api('/api/users',{name:n,role:'viewer',perms:p});toast('Saved',1)}));
+  f.querySelectorAll('[data-pw]').forEach(b=>b.onclick=run(async()=>{const p=prompt('New password for '+b.dataset.pw+' (8+ characters):');if(!p)return;await api('/api/users',{name:b.dataset.pw,role:b.dataset.r,password:p});toast('Password changed',1)}));
+  $('#nadd').onclick=run(async()=>{await api('/api/users',{name:$('#nu').value.trim(),password:$('#np').value,role:$('#nr').value});toast('User added',1);if(!ME.auth)return location.reload();again()})}
+function updatePanel(){panel('Update CIDRella',`<p>This server runs version <b class="mono">${esc(ME.version)}</b>.</p>
+  <p class="help">Pick the new <b>CIDRella.exe</b> and click <b>Upload and restart</b>. It's back in a few seconds, with all subnets, customers, users and history kept.</p>
+  ${ME.frozen?'':'<p class="mute small">This copy runs from source (python server.py), so uploads are refused here: replace the files by hand.</p>'}
+  <div class="row"><input type="file" id="upf" accept=".exe" style="width:auto;flex:1"><button type="button" class="pri" id="upgo" disabled>Upload and restart</button></div><div id="upmsg" class="small" style="margin-top:6px"></div>`);
+  $('#upf').onchange=()=>$('#upgo').disabled=!$('#upf').files[0];
+  $('#upgo').onclick=run(async()=>{const f=$('#upf').files[0], m=$('#upmsg');if(!f||!confirm(`Install ${f.name} and restart CIDRella?`))return;
+    $('#upgo').disabled=true;m.textContent='Uploading…';
+    const r=await fetch('/api/update/upload',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:f});const j=await r.json().catch(()=>({}));
+    if(!r.ok){$('#upgo').disabled=false;m.textContent='';throw new Error(j.error||r.status)}
+    m.textContent='Installed. Restarting…';
+    for(let i=0;i<60;i++){await new Promise(z=>setTimeout(z,1000));try{const v=(await (await fetch('/api/version',{cache:'no-store'})).json()).version;if(v){m.textContent='Now running '+v+'.';setTimeout(()=>location.reload(),1200);return}}catch(e){}}
+    m.textContent='Still restarting. Reload the page in a minute.'})}
+async function changePw(){const v=await ask('Change your password',[{k:'old',label:'Current password',value:'',type:'password'},{k:'new',label:'New password (8+ characters)',value:'',type:'password'}]);
+  if(!v)return;await api('/api/password',v);toast('Password changed',1)}
+
+run(start)();
+</script></body></html>

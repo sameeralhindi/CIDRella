@@ -1,0 +1,35 @@
+CIDRella - Terms and Conditions
+Created by Sameer Alhindi and Mohammad Wahaj
+
+By installing or using CIDRella you agree to these terms.
+
+1. The software
+   CIDRella is free software, licensed under the GNU General Public License, version 3 or (at your
+   option) any later version. The full license is shown at /license in the app and in the LICENSE file.
+   Nothing in these terms limits the rights the GPL gives you.
+
+2. No warranty
+   CIDRella is provided "as is", without warranty of any kind, express or implied, including fitness
+   for a particular purpose. The authors are not liable for any loss or damage arising from its use,
+   including lost data, network outages, address conflicts or wrong allocations, to the extent the
+   law allows.
+
+3. Your data
+   CIDRella runs on your own computer or server. Your subnets, customer details and accounts are kept
+   in the cidrella.db file next to the program and are not sent to the authors or anyone else.
+   You are responsible for:
+   - keeping regular backups of cidrella.db;
+   - who you give accounts to, and what each account may see or change;
+   - handling the customer and contact details you store in line with the privacy and data-protection
+     laws that apply to you.
+
+4. Your network
+   CIDRella keeps records; it does not configure routers or devices. Check every allocation before you
+   put it into service. You remain responsible for the networks and address space you manage.
+
+5. Updates
+   Updates are installed only when an admin uploads them. Only install update files from a source you
+   trust.
+
+6. Changes
+   These terms may change in later versions. The version shipped with the copy you use applies to it.
