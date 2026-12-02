@@ -89,7 +89,7 @@ Example addresses in the docs and tests use the documentation ranges 192.0.2.0/2
 
 ## Credits
 
-Created by Sameer Alhindi and Mohammad Wahaj.
+Created by Sameer Alhindi.
 
 ## Terms
 

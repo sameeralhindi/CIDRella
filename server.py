@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 import cidrella
 
-VERSION = "2026.11.30.09"     # bump on every release; a newer exe replaces an older running copy
+VERSION = "2026.12.02.01"     # bump on every release; a newer exe replaces an older running copy
 APP = "CIDRella"
 FROZEN = getattr(sys, "frozen", False)
 HERE = os.path.dirname(sys.executable) if FROZEN else os.path.dirname(os.path.abspath(__file__))   # database lives here
@@ -292,7 +292,7 @@ label{display:block;font-size:12px;color:var(--mute);margin:0 0 3px}input{width:
 <div id="cw" style="display:none"><label for="p2">Repeat password</label><input id="p2" type="password" autocomplete="new-password"></div>
 <button class="go" id="b">Sign in</button><div class="msg" id="m"></div></form>
 <div class="hint" id="h">Forgot your password? Ask an admin to reset it.</div></div>
-<div class="credit">CIDRella v__VERSION__ &middot; created by Sameer Alhindi &amp; Mohammad Wahaj &middot; free software under the <a href="/license" target="_blank" rel="noopener">GNU GPL v3 or later</a> &middot; <a href="/terms" target="_blank" rel="noopener">Terms</a> &middot; no warranty</div>
+<div class="credit">CIDRella v__VERSION__ &middot; created by Sameer Alhindi &middot; free software under the <a href="/license" target="_blank" rel="noopener">GNU GPL v3 or later</a> &middot; <a href="/terms" target="_blank" rel="noopener">Terms</a> &middot; no warranty</div>
 <script>let M=1;const $=i=>document.getElementById(i);
 function mode(n){M=n;$('t1').classList.toggle('on',n===1);$('t2').classList.toggle('on',n===2);$('cw').style.display=n===2?'':'none';$('b').textContent=n===1?'Sign in':'Send request';
  $('h').textContent=n===1?'Forgot your password? Ask an admin to reset it.':'An admin approves new accounts. You can sign in once approved.';$('m').textContent='';$('u').focus()}

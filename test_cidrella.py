@@ -277,7 +277,7 @@ assert call(v, "/api/settings", {"org": "hijack"})[0] == 403
 with urllib.request.urlopen(BASE + "/license") as r:                 # readable without signing in
     assert b"GNU GENERAL PUBLIC LICENSE" in r.read()
 with urllib.request.urlopen(BASE + "/terms") as r:
-    assert b"Mohammad Wahaj" in r.read()
+    assert b"Created by Sameer Alhindi" in r.read()
 p = client()
 assert call(p, "/api/register", {"user": "newbie", "password": "longpassword3"})[0] == 200
 assert call(p, "/api/login", {"user": "newbie", "password": "longpassword3"})[0] == 403    # waits for approval
