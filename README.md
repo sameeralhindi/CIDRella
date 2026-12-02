@@ -64,7 +64,7 @@ Already running CIDRella? Updating keeps all subnets, customers, users and histo
 3. Click your name (top right) › **Update CIDRella…**, pick the downloaded exe and click **Upload and restart**.
 4. The page reloads by itself after a few seconds. The version number is in the footer.
 
-You can also just run the new exe on the server PC: it takes over from the older copy that is running.
+You can also put the new exe in the same folder as the old one on the server PC and run it: it takes over from the older copy that is running.
 
 ## Backups and starting fresh
 
