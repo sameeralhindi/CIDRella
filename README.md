@@ -2,41 +2,35 @@
 
 <p align="center"><img src="logo-readme.png" alt="CIDRella" width="360"></p>
 
-*Every block finds its perfect fit.*
+<p align="center"><b>Free, open-source IP subnet manager (IPAM) for ISPs and network teams.</b><br>Divide your address blocks, give them to customers, and always know who has what.</p>
 
-CIDRella is a small subnet planner (IPAM) for ISPs, campuses and data centres. It runs as one Windows exe, or as a plain Python script anywhere, and everyone on the network uses it from their browser.
+<p align="center">
+<a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/sameeralhindi/CIDRella?label=download" alt="Latest release"></a>
+<a href="../../releases"><img src="https://img.shields.io/github/downloads/sameeralhindi/CIDRella/total" alt="Downloads"></a>
+<a href="LICENSE"><img src="https://img.shields.io/github/license/sameeralhindi/CIDRella" alt="GPL-3.0 License"></a>
+<a href="../../stargazers"><img src="https://img.shields.io/github/stars/sameeralhindi/CIDRella?style=social" alt="Stars"></a>
+</p>
 
 ### Highlights
-
-- **One file, nothing to install.** A single Windows exe: no database server, no Docker, no PHP. It runs its own HTTPS (with a small certificate authority made on the server PC), updates itself when an admin uploads a new version, and backs itself up every day.
-- **"Give me a free /29."** Pick a size and CIDRella finds the best-fitting free space across all your blocks, carves it out and gives it to the customer in one step, so big blocks are never chopped up by accident.
-- **Visual divide and join planner.** Split any block in two with a click, join pieces back, any depth. Every subnet you add lands in the right place in the tree on its own.
-- **Ping map.** Ping a whole block and see every address on a map: green = something answers right now. It shows which customer each live address belongs to and **warns when an address answers inside space marked free** (in use but never recorded).
-- **Health check and running-out forecast.** One page lists messy data: customers without contact details, the same customer spelled two ways, expired reservations, names breaking your naming rule. The home page warns when a block is running low and forecasts how many months the free IPv4 will last.
-- **Customer records and print sheet.** One record per customer, every subnet follows it. One click prints a sheet with the customer's blocks, masks, gateways, usable ranges and VLANs, ready to send on activation.
-- **Find anything by IP.** Type any address and CIDRella shows which subnet it is in and who has it.
-- **Read-only API** with tokens, so billing or monitoring tools can ask "who owns this IP?".
+- **"Give me a free /29":** pick a size and CIDRella finds the best-fitting free space across all your blocks, carves it out and gives it to the customer in one step, so big blocks are never chopped up by accident.
+- **Visual divide and join planner:** split any block in two with a click, join the pieces back, any depth. Every subnet you add lands in the right place in the tree on its own.
+- **Ping map:** ping a whole block and see every address on one map, green where something answers. It shows which customer each live address belongs to and warns when an address answers inside space marked free (in use but never recorded).
+- **Health check and running-out forecast:** one page lists messy data (customers without contact details, the same customer spelled two ways, expired reservations, names breaking your naming rule), and the home page warns when a block runs low and forecasts how many months the free IPv4 will last.
+- **Customer records and print sheet:** one record per customer that every subnet follows, and a one-click sheet with their blocks, masks, gateways, usable ranges and VLANs, ready to send on activation.
+- **Find anything by IP:** type any address and see which subnet it is in and who has it. A read-only API with tokens lets billing or monitoring tools ask the same.
+- **One exe, nothing to install:** no database server, no Docker, no PHP. It runs its own HTTPS, updates itself when an admin uploads a new version, and backs itself up every day. Your data stays on your machine.
+- **Built in the open:** every release is built and tested by GitHub Actions from this code.
 
 ### Also included
+Gateways set once and shown on everything inside · site/POP, VLAN, service, contract and "hold until" on every subnet · records for single IPs (router, static IP) · dated notes per subnet · subnet calculator · filters for given-out and free space · full change history · naming rule · Excel/CSV import with a check before saving, and export · team accounts with sign-up approval and per-user permissions · backup, restore and start fresh from the app · IPv4 and IPv6 · right-click menus · dark mode.
 
-- Gateways set once on a block and shown on everything inside it.
-- Site/POP, VLAN, service, contract, status and a "hold until" date on every subnet.
-- Records for single IP addresses (router, a customer's static IP) and a dated notes log per subnet.
-- Import from Excel/CSV or pasted notes like `203.0.113.16 255.255.255.248`, with a check before anything is saved. Export to CSV.
-- Subnet calculator, filters (all / given out / free), full change history, optional naming rule.
-- Accounts with sign-in, access requests an admin approves, and tick boxes for what each user may see or do.
-- Automatic daily backups, plus download, restore and "start fresh" from the app.
-- IPv4 and IPv6, light and dark mode, right-click menus everywhere.
-
-**Download:** get `CIDRella.exe` from the [latest release](https://github.com/sameeralhindi/cidrella/releases/latest) and run it. No install needed.
+Free and open source (GNU GPL v3). If CIDRella helps your team, a star helps others find it.
 
 ## Screenshots
-
 *All names and addresses below are made-up demo data.*
 
 ![Home page: every main block with how much of it is given out](docs/screenshots/home.png)
-
-![Inside a /24: usage strip and the planner table for dividing, joining and giving pieces to customers](docs/screenshots/subnet-planner.png)
+![Inside a /24: usage strip and the planner for dividing, joining and giving pieces to customers](docs/screenshots/subnet-planner.png)
 
 | Right-click anything | Pick a customer |
 |---|---|
@@ -44,20 +38,33 @@ CIDRella is a small subnet planner (IPAM) for ISPs, campuses and data centres. I
 | **Subnet calculator** | **Dark mode** |
 | ![Subnet calculator dividing a /24](docs/screenshots/calculator.png) | ![Home page in dark mode](docs/screenshots/home-dark.png) |
 
-## Run it
+## Install (Windows, the easy way)
+1. Download `CIDRella.exe` from the [latest release](../../releases/latest) and put it in a permanent folder, for example `C:\CIDRella`.
+2. Double-click it. CIDRella opens in its own window and lives in the system tray (bottom right, next to the clock). Right-click the icon to open it again or quit.
+3. On first start there are no accounts: click your name (top right) › **Users** and create your admin account. Sign-in is on from then on. Set your organisation name or AS number in **Settings**.
 
-**Windows exe:** put `CIDRella.exe` in a permanent folder (for example `C:\CIDRella`) and double-click it. It opens its own window and sits in the tray. Other people open `https://<that-pc>:8820`.
+No Python needed. Everything (subnets, customers, users, history) is saved in `cidrella.db` next to the exe. Windows may show SmartScreen the first time (More info › Run anyway).
 
-**From source** (Python 3.11+):
-
+## Coworkers
+Run one CIDRella on a PC that stays on, and have everyone open `https://<that-pc>:8820` in their browser. They need port 8820 open in that PC's Windows Firewall (allow it when Windows asks, or):
 ```
-pip install cryptography        # for HTTPS; without it CIDRella runs on plain http
-python server.py 8820
+netsh advfirewall firewall add rule name="CIDRella" dir=in action=allow protocol=TCP localport=8820 profile=domain,private remoteip=localsubnet
 ```
+Give each person an account in **Users** and tick what they may do: see customers, see history, edit.
 
-On first start no accounts exist: whoever sits at the server PC is admin. Go to **Users** and create your admin account; sign-in is on from then on. Set your organisation name or AS number in **Settings**.
+## From source (any OS, needs Python 3.11+)
+`pip install cryptography` (for HTTPS) then `python server.py 8820` and open https://localhost:8820. Rebuild the exe with `build.bat`.
 
-Everything is stored in `cidrella.db` next to the exe or script. Back up that one file.
+## Security
+- **Sign-in:** passwords are stored salted and hashed (PBKDF2). New passwords need 8+ characters. 5 wrong passwords from one computer lock it out for 15 minutes. Sessions last 7 days and end on sign-out or password change.
+- **First run:** until the first admin account exists, anyone at the server PC is admin. Create your account straight away.
+- **Web protection:** requests addressed to a foreign host name are refused (blocks DNS rebinding), changes only accept JSON (blocks cross-site forms), and standard security headers are set (no framing, strict content policy).
+- **HTTPS (on by default):** on first start CIDRella makes its own small certificate authority for the server PC and issues the website certificate from it. Other computers show a "not private" warning until they trust it once.
+- **Updates:** only an admin can install a new version, and the upload must be a real CIDRella exe.
+- **Privacy:** nothing leaves your network. The data lives in one file next to the program, and the optional ping check only pings addresses you choose.
+
+## Users and login
+**Users** (admins only). An **admin** can do everything. For everyone else, tick what they may do: **see customers** (names, contacts, contracts), **see history**, **edit** (which includes seeing customers). Without "see customers" a user sees the subnets but every customer detail is hidden, in the pages, in search and in the history. People can also request an account from the sign-in page; an admin approves it.
 
 ## Update to a new version
 
@@ -141,17 +148,11 @@ Release builds are made from this repository by GitHub Actions (`.github/workflo
 
 **Privacy:** this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. (Everything stays in the `cidrella.db` file next to the program; the optional ping check only sends pings to addresses the user chooses.)
 
-## Credits
+## Terms and credits
 
-Created by Sameer Alhindi.
+Created by Sameer Alhindi. **Contributors:** Mohammad Wahaj.
 
-**Contributors:** Mohammad Wahaj
-
-## Terms
-
-See [TERMS.txt](TERMS.txt) (also shown at `/terms` in the app).
-
-## License
+Terms of use: [TERMS.txt](TERMS.txt) (also shown at `/terms` in the app).
 
 Copyright (C) 2026 Sameer Alhindi.
 
