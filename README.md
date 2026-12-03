@@ -6,23 +6,27 @@
 
 CIDRella is a small subnet planner (IPAM) for ISPs, campuses and data centres. It runs as one Windows exe, or as a plain Python script anywhere, and everyone on the network uses it from their browser.
 
-- **Main → sub-main → smaller subnets.** Add a big block, divide it, divide again. Every subnet lands in the right place on its own.
-- **Gateways** on sub-main subnets, shown on everything inside them.
-- **Customers:** name, contact, phone, email, allocation date and status (active, inactive, reserved, admin use) on any subnet. Each customer gets a page with all of their subnets.
-- **One record per customer** (contact, phone, email, account number, notes): edit it once on the customer page, and every subnet of that customer follows. **Print sheet** makes a one-page list of a customer's subnets with mask, gateway, usable range, broadcast, VLAN and site.
-- **Site / POP, VLAN, service, contract and a "hold until" date** on every subnet.
-- **Give out a free block** (Tools menu): pick a size like /29 and CIDRella finds the best-fitting free space, so big blocks stay whole.
-- **Health check** (Tools menu): customers without contact details, the same customer spelled two ways, expired holds, long-reserved subnets, names breaking the naming rule, active subnets nobody owns. The home page warns when a main block is running low and forecasts when the free IPv4 runs out.
-- **Addresses and notes** on each subnet: label single IPs (router, static IP of a customer), keep a dated notes journal, and run a **ping check** (IPv4, up to a /22).
-- **Network ID lookup:** type the first IP of a subnet (or any IP inside it, or part of a customer name) to see who has it.
-- **Used / free view** with counts, filters and the space not divided out yet.
-- A **planner** table to divide and join blocks visually, a **subnet calculator**, a **history** of every change and an optional **naming rule**.
-- **Import** from Excel / CSV, or paste plain notes like `203.0.113.16 255.255.255.248`. **Export** to CSV.
-- **Accounts:** sign-in, access requests an admin approves, and tick boxes for what each user may see or do.
-- **HTTPS** out of the box through a small certificate authority made on the server PC.
-- **Updates from the browser:** an admin uploads a new exe and CIDRella restarts itself with all data kept.
-- **Backups** you download from the app, **restore**, or **start fresh** for a new team.
-- Right-click menus everywhere, light and dark mode. IPv4 and IPv6.
+### Highlights
+
+- **One file, nothing to install.** A single Windows exe: no database server, no Docker, no PHP. It runs its own HTTPS (with a small certificate authority made on the server PC), updates itself when an admin uploads a new version, and backs itself up every day.
+- **"Give me a free /29."** Pick a size and CIDRella finds the best-fitting free space across all your blocks, carves it out and gives it to the customer in one step, so big blocks are never chopped up by accident.
+- **Visual divide and join planner.** Split any block in two with a click, join pieces back, any depth. Every subnet you add lands in the right place in the tree on its own.
+- **Ping map.** Ping a whole block and see every address on a map: green = something answers right now. It shows which customer each live address belongs to and **warns when an address answers inside space marked free** (in use but never recorded).
+- **Health check and running-out forecast.** One page lists messy data: customers without contact details, the same customer spelled two ways, expired reservations, names breaking your naming rule. The home page warns when a block is running low and forecasts how many months the free IPv4 will last.
+- **Customer records and print sheet.** One record per customer, every subnet follows it. One click prints a sheet with the customer's blocks, masks, gateways, usable ranges and VLANs, ready to send on activation.
+- **Find anything by IP.** Type any address and CIDRella shows which subnet it is in and who has it.
+- **Read-only API** with tokens, so billing or monitoring tools can ask "who owns this IP?".
+
+### Also included
+
+- Gateways set once on a block and shown on everything inside it.
+- Site/POP, VLAN, service, contract, status and a "hold until" date on every subnet.
+- Records for single IP addresses (router, a customer's static IP) and a dated notes log per subnet.
+- Import from Excel/CSV or pasted notes like `203.0.113.16 255.255.255.248`, with a check before anything is saved. Export to CSV.
+- Subnet calculator, filters (all / given out / free), full change history, optional naming rule.
+- Accounts with sign-in, access requests an admin approves, and tick boxes for what each user may see or do.
+- Automatic daily backups, plus download, restore and "start fresh" from the app.
+- IPv4 and IPv6, light and dark mode, right-click menus everywhere.
 
 **Download:** get `CIDRella.exe` from the [latest release](https://github.com/sameeralhindi/cidrella/releases/latest) and run it. No install needed.
 
